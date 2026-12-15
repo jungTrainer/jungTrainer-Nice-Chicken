@@ -1,5 +1,5 @@
 {
-  "source": "IMP-18; classic script load order in index.html; top-level declarations only",
+  "source": "UX-SPLIT-1 (2026-12-15); classic script load order in index.html; top-level declarations only",
   "modules": [
     {
       "file": "js/core/money.js",
@@ -336,6 +336,60 @@
       ]
     },
     {
+      "file": "js/render/signboard.js",
+      "functions": [
+        "preloadSignImages",
+        "tryLoadSignImage",
+        "getSignImage",
+        "signStage",
+        "signStageName",
+        "roundRectPath",
+        "drawSignboard"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/render/shop.js",
+      "functions": [
+        "drawStaffSpeechBubble",
+        "drawBoss",
+        "drawStaff",
+        "drawDoor",
+        "drawTables",
+        "drawCounter"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/render/background.js",
+      "functions": [
+        "_bgSeededRand",
+        "getAtmosphere",
+        "drawSkyGradient",
+        "drawCloud",
+        "drawCelestial",
+        "drawHill",
+        "drawStatueOfLiberty",
+        "drawEiffelTower",
+        "drawFireworks",
+        "drawBackground"
+      ],
+      "bindings": [
+        "_BG_CACHE"
+      ]
+    },
+    {
+      "file": "js/render/scene.js",
+      "functions": [
+        "drawSpeechBubble",
+        "drawCustomers",
+        "drawFloats",
+        "render",
+        "drawDeliveryLayer"
+      ],
+      "bindings": []
+    },
+    {
       "file": "js/main.js",
       "functions": [
         "isGlobalBuffActive",
@@ -388,34 +442,6 @@
         "roundRect2",
         "renderCoupons",
         "renderExchange",
-        "preloadSignImages",
-        "tryLoadSignImage",
-        "getSignImage",
-        "signStage",
-        "signStageName",
-        "roundRectPath",
-        "drawSignboard",
-        "drawStaffSpeechBubble",
-        "drawBoss",
-        "drawStaff",
-        "drawDoor",
-        "drawTables",
-        "drawCounter",
-        "_bgSeededRand",
-        "getAtmosphere",
-        "drawSkyGradient",
-        "drawCloud",
-        "drawCelestial",
-        "drawHill",
-        "drawStatueOfLiberty",
-        "drawEiffelTower",
-        "drawFireworks",
-        "drawBackground",
-        "drawSpeechBubble",
-        "drawCustomers",
-        "drawFloats",
-        "render",
-        "drawDeliveryLayer",
         "getCanvasPoint",
         "onCanvasDown",
         "renderPanel",
@@ -508,7 +534,6 @@
         "floats",
         "bossParticles",
         "bossFlash",
-        "_BG_CACHE",
         "upgradeButtons",
         "acc",
         "last",

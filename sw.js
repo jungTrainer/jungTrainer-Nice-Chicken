@@ -1,11 +1,11 @@
 /* IMP-12: generated release block; update with npm run pwa:build. */
 // BEGIN PWA RELEASE
 const RELEASE = {
-  "version": "imp12-a0878502930d927838e0",
+  "version": "imp12-1fe0296ccadd966e8391",
   "required": [
     {
       "path": "index.html",
-      "hash": "69ca26737304b5abbafa01f07f319282852387025160460645e4de344c1ca070",
+      "hash": "044745e14fa9a7579bbe60273bbf40c3e9b5e59c359f9c2f713084a2b6136e0c",
       "mime": "text/html"
     },
     {
@@ -99,8 +99,28 @@ const RELEASE = {
       "mime": "javascript"
     },
     {
+      "path": "js/render/signboard.js",
+      "hash": "bdbf91b60c8ddfba0c3e12d73ad9465fb744f15a16bd4422ca06655df7c58720",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/render/shop.js",
+      "hash": "01095a9889ae71a3c42e2ead65966442dfa1fd5e16ca70a8af28a0fdcfc5f998",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/render/background.js",
+      "hash": "851dc7eac08b85f3181e510af6f8456e786fec525ba1acac9617bc642d0f23f4",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/render/scene.js",
+      "hash": "0c1dbfe452db75cca6fa1f148e21c9526c091da951b7ea5a22da0d8a526c261a",
+      "mime": "javascript"
+    },
+    {
       "path": "js/main.js",
-      "hash": "b37caf9dd9924f844026dbb0fc3900770a367283b2db6b9c98136e3314b29e1e",
+      "hash": "e5f0001d0904a60bb69fd04036866cb142360f13207acd99e585f40804df8177",
       "mime": "javascript"
     },
     {

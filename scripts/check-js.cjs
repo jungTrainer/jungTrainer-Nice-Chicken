@@ -7,6 +7,10 @@ for (const file of [
     .readdirSync("js/core")
     .filter((f) => f.endsWith(".js"))
     .map((f) => "js/core/" + f),
+  ...fs
+    .readdirSync("js/render")
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => "js/render/" + f),
   "sw.js",
   ...["scripts", "tests/helpers"].flatMap((dir) =>
     fs
