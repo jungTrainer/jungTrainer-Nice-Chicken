@@ -1,11 +1,11 @@
 /* IMP-12: generated release block; update with npm run pwa:build. */
 // BEGIN PWA RELEASE
 const RELEASE = {
-  "version": "imp12-d4d427a04b1bd9e27293",
+  "version": "imp12-c5ca0bcd6dad91b74509",
   "required": [
     {
       "path": "index.html",
-      "hash": "5ead93f42b7fb98f6f46d3adfdc01d5aa4f83f0e8562e863e52fc849b5325c5b",
+      "hash": "668e2a1c61188a8c465cd4359b4362b8343672c8363f9a36cf77f78748a76694",
       "mime": "text/html"
     },
     {
@@ -145,7 +145,22 @@ const RELEASE = {
     },
     {
       "path": "js/main.js",
-      "hash": "e59a59e751116aefe332ec459fe81a7fb929068f6c6efe480000354a536389c9",
+      "hash": "18b920263a410eba63b0be3dae4a71107dee54b8dfe8415b63dc846408c6d6cd",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/scene/customers.js",
+      "hash": "af012e32f376256d8a08924029c323305a26576657ce008c2c559cf28d102d1e",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/scene/effects.js",
+      "hash": "3a1f9eaa895fc2bbe4804ca752a5201d06c050f5c2a5a985dd6a9308a05870e9",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/scene/events.js",
+      "hash": "276b17124d1f0075fcb1fb90fbdf7bdac8a5fe0aabb42158627ce9f0f7bb0fe8",
       "mime": "javascript"
     },
     {

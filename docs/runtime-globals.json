@@ -1,5 +1,5 @@
 {
-  "source": "UX-SPLIT-2 (2026-12-15); classic script load order in index.html; top-level declarations only",
+  "source": "UX-SPLIT-3 (2026-12-15); classic script load order in index.html; top-level declarations only",
   "modules": [
     {
       "file": "js/core/money.js",
@@ -462,35 +462,9 @@
         "pickMenuByRule",
         "handleMenuGridServe",
         "buildMenuGrid",
-        "doorRect",
-        "serveSpot",
-        "waitingSlots",
-        "spawnCustomer",
-        "layoutTargets",
-        "moveCustomers",
-        "pickCustomerAt",
-        "selectCustomer",
-        "bossBurst",
-        "updateBossParticles",
-        "drawBossParticles",
-        "drawBossFlash",
-        "floatText",
-        "showFloatingText",
-        "hitCircle",
-        "bossCenter",
-        "staffCenters",
-        "triggerBossFX",
-        "triggerStaffFX",
-        "applyElementFX",
-        "updateFloats",
-        "maybeTriggerEvent",
-        "updateEvent",
-        "updateCustomers",
         "fmtDuration",
         "getCanvasPoint",
         "onCanvasDown",
-        "bossSpeak",
-        "updateBoss",
         "roundRect",
         "startGameLoop",
         "frame",
@@ -565,14 +539,59 @@
         "menuGridEl",
         "upgListEl",
         "resListEl",
+        "acc",
+        "last",
+        "rAF_ID"
+      ]
+    },
+    {
+      "file": "js/scene/customers.js",
+      "functions": [
+        "doorRect",
+        "serveSpot",
+        "waitingSlots",
+        "spawnCustomer",
+        "layoutTargets",
+        "moveCustomers",
+        "pickCustomerAt",
+        "selectCustomer",
+        "updateCustomers"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/scene/effects.js",
+      "functions": [
+        "bossBurst",
+        "updateBossParticles",
+        "drawBossParticles",
+        "drawBossFlash",
+        "floatText",
+        "showFloatingText",
+        "hitCircle",
+        "bossCenter",
+        "staffCenters",
+        "triggerBossFX",
+        "triggerStaffFX",
+        "applyElementFX",
+        "updateFloats",
+        "bossSpeak",
+        "updateBoss"
+      ],
+      "bindings": [
         "floats",
         "bossParticles",
         "bossFlash",
-        "acc",
-        "last",
-        "rAF_ID",
         "_bossAnim"
       ]
+    },
+    {
+      "file": "js/scene/events.js",
+      "functions": [
+        "maybeTriggerEvent",
+        "updateEvent"
+      ],
+      "bindings": []
     },
     {
       "file": "js/core/ui.js",
