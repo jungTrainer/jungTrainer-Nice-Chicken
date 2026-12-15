@@ -1,5 +1,5 @@
 {
-  "source": "UX-SPLIT-3 (2026-12-15); classic script load order in index.html; top-level declarations only",
+  "source": "UX-SPLIT-4 (2026-12-15); classic script load order in index.html; top-level declarations only",
   "modules": [
     {
       "file": "js/core/money.js",
@@ -445,30 +445,11 @@
       ]
     },
     {
-      "file": "js/main.js",
+      "file": "js/input/dom-refs.js",
       "functions": [
-        "isGlobalBuffActive",
-        "getClickScale",
         "initDOMRefs",
         "resizeCanvas",
-        "showToast",
-        "closePanels",
-        "openPanel",
-        "renderRndList",
-        "bindRecipeResearchClicks",
-        "showInfoToast",
-        "askPIN",
-        "maybeAskName",
-        "pickMenuByRule",
-        "handleMenuGridServe",
-        "buildMenuGrid",
-        "fmtDuration",
-        "getCanvasPoint",
-        "onCanvasDown",
-        "roundRect",
-        "startGameLoop",
-        "frame",
-        "tick"
+        "showToast"
       ],
       "bindings": [
         "elMoney",
@@ -531,14 +512,60 @@
         "closeSettingsBtn",
         "canvas",
         "ctx",
-        "toastTimer",
+        "toastTimer"
+      ]
+    },
+    {
+      "file": "js/input/panels.js",
+      "functions": [
+        "closePanels",
+        "openPanel",
+        "renderRndList",
+        "bindRecipeResearchClicks",
+        "showInfoToast",
+        "askPIN",
+        "maybeAskName"
+      ],
+      "bindings": [
         "navBtns",
         "panels",
         "__infoTimer",
-        "pinResolver",
+        "pinResolver"
+      ]
+    },
+    {
+      "file": "js/input/menu.js",
+      "functions": [
+        "pickMenuByRule",
+        "handleMenuGridServe",
+        "buildMenuGrid"
+      ],
+      "bindings": [
         "menuGridEl",
         "upgListEl",
-        "resListEl",
+        "resListEl"
+      ]
+    },
+    {
+      "file": "js/input/canvas.js",
+      "functions": [
+        "isGlobalBuffActive",
+        "getClickScale",
+        "getCanvasPoint",
+        "onCanvasDown"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/main.js",
+      "functions": [
+        "fmtDuration",
+        "roundRect",
+        "startGameLoop",
+        "frame",
+        "tick"
+      ],
+      "bindings": [
         "acc",
         "last",
         "rAF_ID"
