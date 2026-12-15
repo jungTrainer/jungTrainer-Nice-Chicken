@@ -97,11 +97,11 @@ test("release generation covers all scripts/styles with SRI and matches tracked 
   const scripts = [
     ...html.matchAll(/<script src="\.\/([^"]+)" integrity="sha256-([^"]+)"/g),
   ];
-  assert.equal(scripts.length, 31);
+  assert.equal(scripts.length, 34);
   assert.equal(scripts.at(-1)[1], "js/core/boot.js");
   for (const script of scripts)
     assert.ok(release.required.find((asset) => asset.path === script[1]));
-  assert.equal(release.required.length, 36);
+  assert.equal(release.required.length, 39);
   assert.equal(release.optional.length, 6);
 });
 
