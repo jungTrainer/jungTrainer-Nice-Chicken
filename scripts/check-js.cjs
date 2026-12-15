@@ -11,6 +11,10 @@ for (const file of [
     .readdirSync("js/render")
     .filter((f) => f.endsWith(".js"))
     .map((f) => "js/render/" + f),
+  ...fs
+    .readdirSync("js/ui")
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => "js/ui/" + f),
   "sw.js",
   ...["scripts", "tests/helpers"].flatMap((dir) =>
     fs
