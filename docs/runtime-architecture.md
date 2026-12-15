@@ -21,12 +21,13 @@
 | 15 | `ending.js` | 정확한 목표 비교/재생/완료, 취소 가능한 음원·타이핑·페이드·완료 타이머 | 금액/상태/저장, STAFF_POOL 원본, UI |
 | 16–17 | `branches.js`, `services.js` | snapshot 교체, ServiceRuntime 소유권, 온라인/배달/자동/생성 진행 | sanitize·연구 slots, 성장/정산, 장면/연출 |
 | 18–21 | `render/signboard.js`, `render/shop.js`, `render/background.js`, `render/scene.js` | 캔버스 그리기만 담당: 간판 이미지·간판, 사장님/직원/말풍선·문·테이블·카운터, 지역 배경·하늘·랜드마크(`_BG_CACHE`), 손님·떠오르는 글자·배달 레이어와 `render()` | 호출 시 `canvas`/`ctx`·상태·설정을 읽기만 함. 상태 변경·저장 없음 |
-| 22 | `main.js` | DOM refs와 입력, 고객 이동·선택·연출 갱신, 패널·통계 렌더링, `tick`/`frame` | 위 단일 사업 함수들, 장면 그리기 |
-| 23 | `ui.js` | 모달/패널의 포커스·닫기·배경 입력·안전 영역 | 장면·엔딩 함수, DOM |
-| 24 | `pwa.js` | 브라우저 설치·대기 업데이트·버전/저장 후 적용 | DOM 준비, boot 완료 통지, 기존 저장/엔딩/입력 소유권; 사업 데이터 필드 추가 없음 |
-| 25 | `boot.js` | `init`/`initAfterLoad`, 오류 복구와 watchdog | 모든 정의가 로드된 뒤 시작 |
+| 22–26 | `ui/map.js`, `ui/backup.js`, `ui/coupons.js`, `ui/panels.js`, `ui/hud.js` | 화면 표시: 지도·지점 확장 카드, 수동 백업 화면, 인증서 상태·쿠폰함·교환상점, 하단 패널(`upgradeButtons`)·미션 행, 상단 수치(`updateUI`)·경영 리포트(`updateStatsUI`)·스탬프 줄(`stampRowKeys`) | 호출 시 상태·설정·DOM refs, 기존 사업 함수 |
+| 27 | `main.js` | DOM refs와 입력 연결, 메뉴판 서빙, 고객 이동·선택·연출 갱신, 이벤트, `tick`/`frame` | 위 단일 사업 함수들, 장면 그리기·화면 표시 |
+| 28 | `ui.js` | 모달/패널의 포커스·닫기·배경 입력·안전 영역 | 장면·엔딩 함수, DOM |
+| 29 | `pwa.js` | 브라우저 설치·대기 업데이트·버전/저장 후 적용 | DOM 준비, boot 완료 통지, 기존 저장/엔딩/입력 소유권; 사업 데이터 필드 추가 없음 |
+| 30 | `boot.js` | `init`/`initAfterLoad`, 오류 복구와 watchdog | 모든 정의가 로드된 뒤 시작 |
 
-이 표의 core 파일은 `js/core/`, render 파일은 `js/render/`에 있다(UX-SPLIT-1, 2026-12-15: `main.js`에서 코드 이동만 했고 동작은 같다). 실행 시 상호 호출은 남아 있으나 이전 함수의 캡처·재할당 체인은 없다. `main.js`의 DOM 입력 delegation은 평가 시 연결되고, `ui.js`는 DOMContentLoaded에서 입력 소유권을 구성한다. 마지막 `boot.js`의 DOMContentLoaded가 DOM refs·저장 lifecycle을 연결한 뒤 load → sanitize/bootstrap → 오프라인 확정 → 엔딩 UI 복원 → 단일 rAF를 시작한다. 이벤트 연결 guard와 엔딩 WeakSet은 버튼을 여러 번 연결하지 않는다.
+이 표의 core 파일은 `js/core/`, render 파일은 `js/render/`, 화면 표시 파일은 `js/ui/`에 있다(UX-SPLIT-1·2, 2026-12-15: `main.js`에서 코드 이동만 했고 동작은 같다). 실행 시 상호 호출은 남아 있으나 이전 함수의 캡처·재할당 체인은 없다. `main.js`의 DOM 입력 delegation은 평가 시 연결되고, `ui.js`는 DOMContentLoaded에서 입력 소유권을 구성한다. 마지막 `boot.js`의 DOMContentLoaded가 DOM refs·저장 lifecycle을 연결한 뒤 load → sanitize/bootstrap → 오프라인 확정 → 엔딩 UI 복원 → 단일 rAF를 시작한다. 이벤트 연결 guard와 엔딩 WeakSet은 버튼을 여러 번 연결하지 않는다.
 
 ## 상태 변경과 저장
 

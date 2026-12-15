@@ -1,11 +1,11 @@
 /* IMP-12: generated release block; update with npm run pwa:build. */
 // BEGIN PWA RELEASE
 const RELEASE = {
-  "version": "imp12-1fe0296ccadd966e8391",
+  "version": "imp12-d4d427a04b1bd9e27293",
   "required": [
     {
       "path": "index.html",
-      "hash": "044745e14fa9a7579bbe60273bbf40c3e9b5e59c359f9c2f713084a2b6136e0c",
+      "hash": "5ead93f42b7fb98f6f46d3adfdc01d5aa4f83f0e8562e863e52fc849b5325c5b",
       "mime": "text/html"
     },
     {
@@ -119,8 +119,33 @@ const RELEASE = {
       "mime": "javascript"
     },
     {
+      "path": "js/ui/map.js",
+      "hash": "218479d458daa282340202a2c0043eb86f664d49fed65788c67045c1efa09fc8",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/ui/backup.js",
+      "hash": "f58906a03f51dd82ba588f9d7c0dd8189a4b2a13bb5c7e062f1a92c6cf1d8aaf",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/ui/coupons.js",
+      "hash": "ad1b136954e868a94265aaec3a04c3b172643f4e7e38ad9353f9dc788778d15f",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/ui/panels.js",
+      "hash": "16af963ecfa83c3a2b66b0f87cd8da4c4be487eddc48a8e2ae76996d8eeca516",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/ui/hud.js",
+      "hash": "afbd1ca21ea61b4071808aaa2eebf381e8f7aece443acd732bc727943aba9249",
+      "mime": "javascript"
+    },
+    {
       "path": "js/main.js",
-      "hash": "e5f0001d0904a60bb69fd04036866cb142360f13207acd99e585f40804df8177",
+      "hash": "e59a59e751116aefe332ec459fe81a7fb929068f6c6efe480000354a536389c9",
       "mime": "javascript"
     },
     {

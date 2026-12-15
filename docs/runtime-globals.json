@@ -1,5 +1,5 @@
 {
-  "source": "UX-SPLIT-1 (2026-12-15); classic script load order in index.html; top-level declarations only",
+  "source": "UX-SPLIT-2 (2026-12-15); classic script load order in index.html; top-level declarations only",
   "modules": [
     {
       "file": "js/core/money.js",
@@ -390,6 +390,61 @@
       "bindings": []
     },
     {
+      "file": "js/ui/map.js",
+      "functions": [
+        "openExpansionModal",
+        "closeExpansionModal",
+        "moveBranch",
+        "unlockBranch",
+        "renderExpansionCards",
+        "renderMapUI"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/ui/backup.js",
+      "functions": [
+        "ensureSaveTransferUI"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/ui/coupons.js",
+      "functions": [
+        "certStatusText",
+        "roundRect2",
+        "renderCoupons",
+        "renderExchange"
+      ],
+      "bindings": []
+    },
+    {
+      "file": "js/ui/panels.js",
+      "functions": [
+        "renderPanel",
+        "updateProgressUI",
+        "missionValueLabel",
+        "missionProgressLine",
+        "missionRow",
+        "weeklyRow"
+      ],
+      "bindings": [
+        "upgradeButtons"
+      ]
+    },
+    {
+      "file": "js/ui/hud.js",
+      "functions": [
+        "updateUI",
+        "updateStatsUI",
+        "setTextIfChanged",
+        "renderStampRow"
+      ],
+      "bindings": [
+        "stampRowKeys"
+      ]
+    },
+    {
       "file": "js/main.js",
       "functions": [
         "isGlobalBuffActive",
@@ -401,11 +456,6 @@
         "openPanel",
         "renderRndList",
         "bindRecipeResearchClicks",
-        "openExpansionModal",
-        "closeExpansionModal",
-        "moveBranch",
-        "unlockBranch",
-        "renderExpansionCards",
         "showInfoToast",
         "askPIN",
         "maybeAskName",
@@ -437,30 +487,14 @@
         "updateEvent",
         "updateCustomers",
         "fmtDuration",
-        "ensureSaveTransferUI",
-        "certStatusText",
-        "roundRect2",
-        "renderCoupons",
-        "renderExchange",
         "getCanvasPoint",
         "onCanvasDown",
-        "renderPanel",
-        "updateProgressUI",
-        "missionValueLabel",
-        "missionProgressLine",
-        "missionRow",
-        "weeklyRow",
         "bossSpeak",
         "updateBoss",
         "roundRect",
         "startGameLoop",
         "frame",
-        "renderMapUI",
-        "updateUI",
-        "updateStatsUI",
-        "tick",
-        "setTextIfChanged",
-        "renderStampRow"
+        "tick"
       ],
       "bindings": [
         "elMoney",
@@ -534,12 +568,10 @@
         "floats",
         "bossParticles",
         "bossFlash",
-        "upgradeButtons",
         "acc",
         "last",
         "rAF_ID",
-        "_bossAnim",
-        "stampRowKeys"
+        "_bossAnim"
       ]
     },
     {
