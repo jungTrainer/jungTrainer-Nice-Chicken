@@ -1,11 +1,11 @@
 /* IMP-12: generated release block; update with npm run pwa:build. */
 // BEGIN PWA RELEASE
 const RELEASE = {
-  "version": "imp12-c5ca0bcd6dad91b74509",
+  "version": "imp12-8fdde7d6e71320cc89d2",
   "required": [
     {
       "path": "index.html",
-      "hash": "668e2a1c61188a8c465cd4359b4362b8343672c8363f9a36cf77f78748a76694",
+      "hash": "8bbc8bce25b658a0d8679e8be5f641fdcf7042e3f169a1c994929e58a6197451",
       "mime": "text/html"
     },
     {
@@ -144,8 +144,28 @@ const RELEASE = {
       "mime": "javascript"
     },
     {
+      "path": "js/input/dom-refs.js",
+      "hash": "254fc52f72529a7aea3a4f099ef7c6b1c0813e4cf71f764d93f5c9fa109c08c3",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/input/panels.js",
+      "hash": "7d77fc8985f7b31bf0f9a5c5baa1d4f2c739afb1e91c21593ff3258811ac3752",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/input/menu.js",
+      "hash": "75e016a8220becfaa5f7626ef1705cd49042c14f131eaad6b1f7188d1d351233",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/input/canvas.js",
+      "hash": "b6b5a312ffd23ef7c1fb2fecdcca3a80d1bb671ae0f4d2ff4ee62c780b995150",
+      "mime": "javascript"
+    },
+    {
       "path": "js/main.js",
-      "hash": "18b920263a410eba63b0be3dae4a71107dee54b8dfe8415b63dc846408c6d6cd",
+      "hash": "ecf344ca03f4872b1b1ded72af769d55f9ab0934d508b44d1209126d6b503cee",
       "mime": "javascript"
     },
     {
