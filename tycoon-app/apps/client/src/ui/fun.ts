@@ -12,15 +12,15 @@ const KIND: Record<(typeof CARDS)[number]["kind"], Sprite> = { 손맛: "fist", �
 export const cardIcon = (id: CardId, scale = 2) => icon(KIND[CARDS.find((c) => c.id === id)!.kind], scale);
 const cardOf = (id: CardId) => CARDS.find((c) => c.id === id)!;
 
-/** 세 장 가운데 하나를 고른다. 고르기 전에는 닫히지 않는다. */
+/** 세 장 가운데 하나를 고른다. 되돌릴 수 없으므로 고른 뒤 한 번 더 눌러 정한다. */
 export function showCards(dialogs: Dialogs, s: GameState, onPick: (id: CardId) => void) {
-  const pick = (id: CardId) => { dialogs.close(); onPick(id); };
-  dialogs.show({
-    title: "비법을 하나 골라요", firm: true, class: "cards",
-    body: [h("p", { class: "small", text: s.legacy || s.cards.length ? "가게를 물려줄 때까지 계속 힘이 돼요." : "고른 비법은 가게를 물려줄 때까지 계속 힘이 돼요. 무엇을 고르느냐에 따라 가게가 달라져요." }),
-      ...s.offer.map((id) => { const c = cardOf(id); return h("button", { class: "card", onclick: () => pick(id) }, h("span", { class: "pic" }, cardIcon(id)), h("span", { class: "txt" }, h("b", { class: "jua", text: c.name }), h("span", { text: c.desc })), h("em", { text: c.kind })); })],
-    actions: [],
-  });
+  let picked: CardId | null = null;
+  const cards = s.offer.map((id) => { const c = cardOf(id), b = h("button", { class: "card", "aria-pressed": "false" }, h("span", { class: "pic" }, cardIcon(id)), h("span", { class: "txt" }, h("b", { class: "jua", text: c.name }), h("span", { text: c.desc })), h("em", { text: c.kind }));
+    b.addEventListener("click", () => { picked = id; for (const x of cards) x.setAttribute("aria-pressed", String(x === b)); help.textContent = `'${c.name}'로 정할까요? 가게를 물려줄 때까지 바꿀 수 없어요.`.replace("'로", hasBatchim(c.name) && !endsWithL(c.name) ? "'으로" : "'로"); });
+    return b; });
+  const help = h("p", { class: "small", role: "status", text: "가게를 물려줄 때까지 계속 힘이 돼요. 무엇을 고르느냐에 따라 가게가 달라져요." });
+  dialogs.show({ title: "비법을 하나 골라요", class: "cards", body: [help, ...cards],
+    actions: [{ text: "나중에" }, { text: "이걸로 할게요", kind: "main", run: () => { if (!picked) { help.textContent = "먼저 비법을 하나 눌러요."; return false; } onPick(picked); return true; } }] });
 }
 export function showMyCards(dialogs: Dialogs, s: GameState) {
   dialogs.show({ title: "내 비법", class: "cards", body: [...s.cards.map((id) => h("div", { class: "card own" }, h("span", { class: "pic" }, cardIcon(id)), h("span", { class: "txt" }, h("b", { class: "jua", text: cardOf(id).name }), h("span", { text: cardOf(id).desc })))),
@@ -33,7 +33,7 @@ export function showDex(dialogs: Dialogs, s: GameState, claimed: (ref: string) =
     const n = s.guests[g.id], b = h("button", { class: `dex-cell ${n ? "" : "unknown"} ${g.tier}`, label: n ? `${g.name}, ${n}번 옴` : "아직 만나지 못한 손님" }, h("span", { class: "dex-pic" }, icon(`g_${g.id}`, 1.6)), h("span", { class: "stars" }, ...F.dexSteps.map((k) => h("i", { class: n >= k ? "on" : "" }))));
     b.addEventListener("click", () => {
       const next = F.dexSteps.find((k) => n < k);
-      info.replaceChildren(h("b", { class: "jua", text: n ? g.name : "???" }), h("br"), n ? `“${g.line}”` : g.region >= s.regions ? `${REGIONS[g.region]!.name} 쪽에서 오는 손님이에요.` : g.tier === "star" ? "아주 드물게 나타나요. 누르고 있을 때만 와요." : g.tier === "rare" ? "가끔 나타나요. 누르고 있을 때만 와요." : "곧 만날 수 있어요.",
+      info.replaceChildren(h("b", { class: "jua", text: n ? g.name : "???" }), h("br"), n ? `“${g.lines[(n - 1) % g.lines.length]!}”` : g.region >= s.regions ? `${REGIONS[g.region]!.name} 쪽에서 오는 손님이에요.` : g.tier === "star" ? "아주 드물게 나타나요. 치킨을 튀기는 동안에만 와요." : g.tier === "rare" ? "가끔 나타나요. 치킨을 튀기는 동안에만 와요." : "곧 만날 수 있어요.",
         ...(n ? [h("br"), h("span", { class: "small", text: `${n.toLocaleString("ko-KR")}번 옴${next ? ` · ${next}번이면 별 하나 더` : " · 별을 다 모았어요"}` })] : []));
       for (const x of b.closest(".dialog-body")!.querySelectorAll(".dex-cell")) x.classList.toggle("sel", x === b);
     });
@@ -42,7 +42,7 @@ export function showDex(dialogs: Dialogs, s: GameState, claimed: (ref: string) =
   dialogs.show({
     title: "손님 도감", class: "dex",
     body: [h("p", { class: "center" }, h("b", { class: "jua", text: `${GUESTS.length}명 중 ${met}명` }), ` · 별 ${stars}개로 버는 돈 +${(stars * F.dexPermille) / 10}%`), info,
-      ...REGIONS.flatMap((r, i) => [h("h3", {}, r.name, " ", h("small", { text: E.dexComplete(s, i) ? (claimed(`once:${dexReward(i)}`) ? "황금알 10개 받음" : "다 모았어요!") : "다 모으면 황금알 10개" })), h("div", { class: "dex-grid" }, ...GUESTS.filter((g) => g.region === i).map(cell))])],
+      ...REGIONS.flatMap((r, i) => [h("h3", {}, r.name, " ", h("small", { text: claimed(`once:${dexReward(i)}`) ? "황금알 10개 받음" : E.dexComplete(s, i) ? "다 모았어요!" : "다 모으면 황금알 10개" })), h("div", { class: "dex-grid" }, ...GUESTS.filter((g) => g.region === i).map(cell))])],
     actions: [{ text: "닫기" }],
   });
 }
@@ -52,7 +52,7 @@ export function showRival(dialogs: Dialogs, s: GameState, start: () => void) {
   dialogs.show({
     title: `${r.name}의 도전장`, class: "rival",
     body: [h("div", { class: "pics" }, icon("rooster_happy", 2), icon("swords", 2.4), icon(`v_${r.id}`, 2)), h("p", { class: "center", text: `${r.shop}\n“${r.hello}”` }),
-      h("p", { class: "small", text: `30초 안에 먼저 다 팔면 이겨요. 쉬지 않고 눌러 콤보를 잇고, 튀어오르는 황금 조각을 바로 누르면 훨씬 빨라요.${s.battleLosses ? " 지난번보다 조금 쉬워졌어요." : ""}` })],
+      h("p", { class: "trick", text: r.trick }), h("p", { class: "small", text: `30초 안에 먼저 다 팔면 이겨요. 황금 조각 하나는 스무 번 누른 것보다 커요.${s.battleLosses ? " 지난번보다 조금 쉬워졌어요." : ""}` })],
     actions: [{ text: "나중에" }, { text: "대결 시작", kind: "main", run: start }],
   });
 }
@@ -91,3 +91,4 @@ export class BattleBox {
   }
 }
 export const hasBatchim = (word: string) => { const m = /[가-힣](?=[^가-힣]*$)/.exec(word), last = word.at(-1)!; if (/\d/.test(last)) return "013678".includes(last); const c = (m?.[0] ?? "가").charCodeAt(0) - 0xac00; return c % 28 > 0; };
+const endsWithL = (word: string) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c % 28 === 8; };

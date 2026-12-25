@@ -40,7 +40,7 @@ async function open(url: string, opts: { width?: number; height?: number; init?:
   await p.goto(url); await p.waitForSelector("canvas"); await p.waitForFunction("window.game");
   return { ctx, p, errors };
 }
-const closeAll = async (p: Page) => { for (let i = 0; i < 6 && (await p.$(".dim")); i++) await p.click((await p.$(".dim button.card")) ? ".dim button.card" : ".dim .actions .btn:last-child"); };
+const closeAll = async (p: Page) => { for (let i = 0; i < 6 && (await p.$(".dim")); i++) { if (await p.$(".dim button.card")) await p.click(".dim button.card"); await p.click(".dim .actions .btn:last-child"); } };
 const money = (p: Page) => game(p, (g) => String(g.s.money)).then(BigInt);
 
 test("처음 켜면 이야기 → 누르면 바로 돈이 오르고, 새로고침해도 남는다", async () => {
@@ -131,9 +131,9 @@ test("황금 조각과 황금닭은 그 자리를 눌러야 맞는다", async ()
   for (const height of [844, 568]) {
     const { ctx, p } = await open(demoUrl, { height, width: height === 568 ? 320 : 390 }); await closeAll(p);
     // 조각과 닭을 제자리에 세워 두고, 그림이 있는 곳과 없는 곳을 눌러 본다.
-    await game(p, (g) => { g.s.sparkAt = g.s.henAt = 1e12; g.s.guestAt = 1e12; g.s.guest = null; const n = Date.now(); g.s.spark = { from: n - 5000, until: n + 5000, x: 0.86 }; });
+    await game(p, (g) => { g.s.sparkAt = g.s.henAt = 1e12; g.s.guestAt = 1e12; g.s.guest = null; const n = Date.now(); g.s.spark = { from: n - 6250, until: n + 3750, x: 0.86 }; });
     await tapUnit(p, 30, 125); assert.equal(await game(p, (g) => g.s.sparks), 0, "빗나가면 보통 누르기");
-    await tapUnit(p, 94, 96); assert.equal(await game(p, (g) => g.s.sparks), 1, `황금 조각을 맞힘 (${height})`);
+    await tapUnit(p, 90, 103); assert.equal(await game(p, (g) => g.s.sparks), 1, `황금 조각을 맞힘 (${height})`);
     await game(p, (g) => { const n = Date.now(); g.s.hen = { from: n - 22_500, until: n + 77_500, hits: 0 }; });
     await tapUnit(p, 110, 100); assert.equal(await game(p, (g) => g.s.hen.hits), 0);
     for (let i = 0; i < 8 && (await game(p, (g) => !!g.s.hen)); i++) { const [x, y] = await game(p, (g) => { const h = g.s.hen, at = (Date.now() - h.from) / (h.until - h.from); return [-8 + (at / 0.45) * 112 + Math.sin(h.hits * 2.1) * 6 + 15, 138]; }); await tapUnit(p, x!, y!); }
@@ -142,15 +142,17 @@ test("황금 조각과 황금닭은 그 자리를 눌러야 맞는다", async ()
   }
 });
 
-test("비법은 세 장 중 하나를 골라야 닫히고, 껐다 켜도 같은 세 장이다", async () => {
+test("비법은 고르고 한 번 더 눌러 정하고, 껐다 켜도 같은 세 장이다", async () => {
   const { ctx, p } = await open(demoUrl); await closeAll(p);
   await game(p, (g) => { g.s.taps = 1; g.s.menus.yang = g.s.menus.soy_hot = 1; });
-  await p.waitForSelector("button.card"); assert.equal(await p.locator("button.card").count(), 3);
+  await p.waitForSelector(".pick:not([hidden])"); await p.waitForTimeout(1500);
+  assert.equal(await p.$(".dim"), null, "누르던 중에 갑자기 창이 뜨지 않는다"); await p.click(".pick");
+  assert.equal(await p.locator("button.card").count(), 3);
   const first = await p.locator(".card b").allTextContents();
-  await p.keyboard.press("Escape"); await p.touchscreen.tap(195, 20); assert.equal(await p.locator("button.card").count(), 3);
-  await game(p, (g) => g.save()); await p.reload(); await p.waitForSelector("button.card");
+  await p.click(".dim .btn.main"); assert.match((await p.textContent(".dim .small"))!, /먼저 비법/); await p.click("text=나중에"); assert.equal(await p.$(".dim"), null);
+  await game(p, (g) => g.save()); await p.reload(); await p.click(".pick");
   assert.deepEqual(await p.locator(".card b").allTextContents(), first);
-  await p.locator("button.card").nth(1).tap(); assert.equal(await p.$(".dim"), null);
+  await p.locator("button.card").nth(1).tap(); assert.equal(await game(p, (g) => g.s.cards.length), 0, "한 번 더 눌러야 정해진다"); await p.click("text=이걸로 할게요"); assert.equal(await p.$(".dim"), null);
   assert.equal(await game(p, (g) => g.s.cards.length), 1);
   await ctx.close();
 });
@@ -164,7 +166,7 @@ test("라이벌: 초읽기 → 대결 → 이기면 지점을 열 수 있고, �
   await p.touchscreen.tap(180, 330); assert.equal(await game(p, (g) => g.s.battle.points), 0, "초읽기 중에는 세지 않는다");
   await game(p, (g) => { g.s.battle.startsAt = Date.now() - 29_000; g.s.battle.endsAt = Date.now() + 200; });
   await p.waitForSelector("text=아깝다!"); assert.equal(await game(p, (g) => g.s.rivals), 0);
-  await p.click("text=다시 하기"); await game(p, (g) => { g.s.battle.startsAt = Date.now() - 100; g.s.battle.points = g.s.battle.goal - 2000; });
+  await p.click("text=다시 하기"); await game(p, (g) => { g.s.battle.startsAt = Date.now() - 100; g.s.battle.points = g.s.battle.goal - 400; });
   for (let i = 0; i < 3; i++) await p.touchscreen.tap(180, 330);
   await p.waitForSelector("text=꽥사장에게 이겼어요!"); await p.click("text=좋아요");
   assert.equal(await game(p, (g) => g.s.trophies), 1);
@@ -173,6 +175,26 @@ test("라이벌: 초읽기 → 대결 → 이기면 지점을 열 수 있고, �
   await game(p, (g) => { g.s.stories = 2; g.s.cards = ["strong_arm", "bargain"]; g.s.offer = []; g.battle(); g.pause(); g.resume(); });
   assert.equal(await game(p, (g) => g.s.battle), null, "앱을 내리면 대결을 멈춘다"); assert.equal(await game(p, (g) => g.s.battleLosses), 0);
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+test("잠깐 나갔다 와도 귀한 손님과 단체 주문이 그대로 기다린다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p);
+  const away = () => game(p, (g) => { g.pause(); const real = Date.now, ms = 40_000; Date.now = () => real() + ms; g.resume(); });
+  await game(p, (g) => { g.s.guest = { id: "ibis", want: "fried", need: 22, got: 18, hand: 18, until: Date.now() + 9000 }; });
+  await away(); await p.waitForTimeout(200); assert.equal(await game(p, (g) => g.s.guest?.got), 18);
+  await game(p, (g) => { g.s.guest = null; g.s.menus.yang = 1; g.s.groupAt = 0; }); await p.waitForSelector(".serve");
+  await away(); await p.waitForTimeout(200); assert.ok(await game(p, (g) => !!g.s.group), "단체 주문이 그대로 있다");
+  await ctx.close();
+});
+
+test("단체 주문을 키보드로 할 때 틀려도 초점이 사라지지 않는다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p); await p.focus(".tap");
+  await game(p, (g) => { g.s.menus.yang = 1; g.s.groupAt = 0; }); await p.waitForSelector(".serve");
+  assert.equal(await p.evaluate(() => document.activeElement?.className), "serve");
+  const wrong = await game(p, (g) => (g.s.group.wants[0] === "fried" ? 1 : 0)); await p.locator(".serve").nth(wrong).focus(); await p.keyboard.press("Enter");
+  assert.ok(await p.$(".serve.bad"), "틀렸다는 표시가 남아 있다"); await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => document.activeElement?.className), "serve");
+  await ctx.close();
 });
 
 test("음악은 효과음과 따로 끌 수 있고 기억한다", async () => {

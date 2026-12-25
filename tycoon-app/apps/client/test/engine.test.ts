@@ -347,6 +347,8 @@ describe("황금 조각과 피버", () => {
     expect(s.spark).toBeNull(); expect(s.sparks).toBe(1);
     s.spark = { from: T0 + 600, until: T0 + 700, x: 0.5 };
     expect(E.tap(s, T0 + 700, true)!.spark).toBe(false);
+    s.spark = { from: T0 + 800, until: T0 + 2500, x: 0.5 }; // 막 튀어오른 순간에는 우연히 맞지 않는다
+    expect(E.tap(s, T0 + 800 + F.spark.blindMs - 1, true)!.spark).toBe(false); expect(E.tap(s, T0 + 800 + F.spark.blindMs, true)!.spark).toBe(true);
   });
   it("150번 누르면 피버가 켜져 10초 동안 5배가 되고 꺼진다", () => {
     const s = fresh(); quiet(s);
@@ -395,11 +397,23 @@ describe("비법 카드", () => {
   });
   it("카드는 적힌 대로 힘을 낸다", () => {
     const mk = (...cards: GameState["cards"]) => rich((x) => { x.menus.yang = x.menus.soy_hot = 1; x.staff.neighbor = 3; x.cards = cards; quiet(x); });
-    expect(E.tapValue(mk("strong_arm"), T0)).toBe(E.tapValue(mk(), T0) * 2n);
-    expect(E.autoPerSec(mk("quick_family"))).toBe(E.autoPerSec(mk()) * 2n);
-    expect(E.quote(mk("bargain"), { kind: "menu", id: "yang" }, 1).cost).toBe((E.quote(mk(), { kind: "menu", id: "yang" }, 1).cost * 3n) / 4n);
-    expect(E.offline(mk("night_shift"), T0 + 3_600_000)!.won).toBe(E.offline(mk(), T0 + 3_600_000)!.won * 2n);
-    const st = mk("scholar"); E.startResearch(st, "crispy", T0); expect(st.researching!.endsAt).toBe(T0 + 60_000);
+    const K = F.card, big = (n: number) => BigInt(n), desc = (id: string) => CARDS.find((c) => c.id === id)!.desc;
+    expect(E.tapValue(mk("strong_arm"), T0)).toBe(E.tapValue(mk(), T0) * big(K.tap));
+    expect(E.autoPerSec(mk("quick_family")) * 10n).toBe(E.autoPerSec(mk()) * big(K.family * 10));
+    expect(E.quote(mk("bargain"), { kind: "menu", id: "yang" }, 1).cost).toBe((E.quote(mk(), { kind: "menu", id: "yang" }, 1).cost * big(100 - K.menuOff)) / 100n);
+    expect(E.offline(mk("night_shift"), T0 + 3_600_000)!.won * 10n).toBe(E.offline(mk(), T0 + 3_600_000)!.won * big(K.night * 10));
+    const st = mk("scholar"); E.startResearch(st, "crispy", T0); expect(st.researching!.endsAt).toBe(T0 + 120_000 / K.research);
+    expect(E.sparkMult(mk("sharp_eye"))).toBe(E.sparkMult(mk()) * big(K.spark));
+    const fever = (s: GameState) => { E.addFever(s, F.fever.full, T0, []); return [s.feverUntil - T0, Number(E.feverMult(s, T0))]; };
+    expect(fever(mk("hot_fever"))).toEqual([F.fever.ms * K.feverX, F.fever.mult * K.feverMult]); expect(fever(mk())).toEqual([F.fever.ms, F.fever.mult]);
+    expect(E.comboPermille(mk("long_combo"), 150)).toBe(4000);
+    const tip = (...c: GameState["cards"]) => { const s = mk(...c); s.guest = { id: "ibis", want: "fried", need: 22, got: 21, hand: 21, until: T0 + 9000 }; return (E.tap(s, T0)!.events.find((e) => e.type === "guest_done") as { won: bigint }).won; };
+    expect(tip("big_tip")).toBe(tip() * big(K.tip)); expect(tip("famous")).toBe(tip() * big(K.specialTip));
+    // 화면에 적힌 숫자와 실제 힘이 같다
+    for (const [id, n] of [["strong_arm", `${K.tap}배`], ["quick_family", `${K.family}배`], ["night_shift", `${K.night}배`], ["scholar", `${K.research}배`], ["sharp_eye", `${K.spark}배`], ["party_host", `${K.group}배`], ["famous", `팁도 ${K.specialTip}배`], ["famous", `${K.special}배 자주`], ["big_tip", `${K.tip}배`], ["hen_friend", `보상 ${K.hen}배`], ["hen_friend", `${1 / K.henGap}배 자주`], ["hot_fever", `${K.feverX}배 길고 ${K.feverMult}배`], ["long_combo", `${K.comboTier[0]}콤보부터 ${K.comboTier[1] / 1000}배`], ["bargain", "절반"]] as const) expect(desc(id)).toContain(n);
+  });
+  it("연구를 다 마치면 연구 카드는 나오지 않는다", () => {
+    for (let seed = 1; seed < 60; seed++) { const s = newState(T0, seed); s.menus.soy_hot = 1; for (const k of Object.keys(s.research)) s.research[k as "crispy"] = 10; E.tick(s, 16, T0); expect(s.offer).toHaveLength(3); expect(s.offer).not.toContain("scholar"); }
   });
 });
 
@@ -421,6 +435,12 @@ describe("라이벌 대결", () => {
   it("여섯 상대 모두 1초에 네 번 누르고 황금 조각을 노리면 이길 수 있다", () => {
     RIVALS.forEach((_, i) => { const s = ready(i); let tries = 0; while (s.rivals === i && tries < 6) { tries++; const t = T0 + tries * 100_000; E.startBattle(s, t); play(s, t, 40_000, 4, { spark: true, until: () => !s.battle }); } expect(s.rivals, `상대 ${i}`).toBe(i + 1); expect(tries).toBeLessThanOrEqual(4); });
   });
+  it("마구 두드리기만 해서는 뒤쪽 상대를 이길 수 없고, 탄 조각은 점수를 깎는다", () => {
+    for (const i of [2, 3, 4, 5]) { const s = ready(i); E.startBattle(s, T0); play(s, T0, 40_000, 15, { until: () => !s.battle }); expect(s.rivals, `상대 ${i}`).toBe(i); }
+    const s = ready(3); E.startBattle(s, T0); const t = T0 + 4000; s.battle!.points = 50_000;
+    s.spark = { from: t, until: t + 1700, x: 0.5, burnt: true };
+    const r = E.tap(s, t + 500, true)!; expect(r).toMatchObject({ burnt: true, spark: false }); expect(s.battle!.points).toBe(50_000 - F.battle.burntPoints * 1000); expect(s.spark).toBeNull();
+  });
   it("대결 중에는 손님·단체 주문·황금닭이 끼어들지 않는다", () => {
     const s = ready(); s.menus.yang = 1; s.groupAt = s.henAt = 0; E.startBattle(s, T0);
     const { seen } = play(s, T0, 20_000, 2);
@@ -441,6 +461,14 @@ describe("세 가지 단체 주문", () => {
     const n = ready(); E.startGroup(n, T0, "normal"); const unit = E.groupUnit(s, T0), m = s.money;
     for (const w of [...s.group!.wants]) E.serveGroup(s, w, T0 + 4000);
     expect(s.money - m).toBeGreaterThanOrEqual(unit * BigInt(2 * (5 * B.group.eachMult + 2 * B.group.clearMult)) - 10n);
+  });
+  it("피버나 귀한 손님이 있으면 끝난 뒤에 오고, 주문 중에는 콤보와 피버 시간이 멈춘다", () => {
+    const s = ready(); s.cards = ["famous"]; s.offer = []; s.sparkAt = s.henAt = s.guestAt = Infinity; s.groupAt = 0; s.feverUntil = T0 + 1000;
+    E.tick(s, 16, T0 + 500); expect(s.group).toBeNull(); E.tick(s, 16, T0 + 1000); expect(s.group).not.toBeNull();
+    s.combo = 120; s.comboAt = T0 + 1000; for (let t = 1100; t <= 6000; t += 100) E.tick(s, 100, T0 + t);
+    expect(s.combo).toBe(120);
+    const g = ready(); g.groupAt = 0; g.sparkAt = g.henAt = Infinity; g.guest = { id: "ibis", want: "fried", need: 22, got: 0, hand: 0, until: T0 + 9000 };
+    E.tick(g, 16, T0 + 16); expect(g.group).toBeNull();
   });
   it("빨리빨리는 아홉 개이고 15초다", () => { const s = ready(); E.startGroup(s, T0, "speed"); expect(s.group!.wants).toHaveLength(9); expect(s.group!.endsAt).toBe(T0 + 15_000); });
 });

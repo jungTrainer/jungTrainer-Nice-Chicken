@@ -14,10 +14,13 @@ export interface SceneView {
   region: number; staff: Partial<Record<StaffId, number>>; outfit: string; fryerLook: number; rush: boolean; gold: boolean; fever: boolean;
   guest: { id: GuestId; want: MenuId; done: number; left: number | null } | null;
   /** 0~1: 나타난 뒤 지난 비율 */
-  spark: { at: number; x: number } | null; hen: { at: number; hits: number } | null; rival: { index: number; at: number } | null;
+  spark: { at: number; x: number; burnt: boolean; live: boolean } | null; hen: { at: number; hits: number } | null; rival: { index: number; at: number } | null;
 }
-/** 황금 조각의 위치(도화지 칸). 튀김기에서 솟았다가 떨어진다. 대결 중에는 위쪽 경주 막대에 가리지 않게 낮게 뜬다. */
-export const sparkPos = (at: number, x: number, low = false): [number, number] => [94 + (x - 0.86) * 55 * at, 134 - Math.sin(Math.min(1, at) * Math.PI) * (low ? 25 : 40)];
+/** 황금 조각의 위치(도화지 칸). 튀김기에서 빠르게 솟아 매번 다른 곳으로 날아가다 공중에서 사라진다. 한 곳만 두드려서는 잡기 어렵게 넓게 퍼뜨린다. wind가 null이 아니면 대결 중이라 경주 막대에 가리지 않게 낮게 뜨고, 1이면 더 멀리 날아간다. */
+export const sparkPos = (at: number, x: number, wind: number | null = null): [number, number] => {
+  const p = 1 - (1 - Math.min(1, at)) ** 2, high = (x * 7.13) % 1; // x 하나에서 높이도 정한다
+  return [94 + p * (wind ? -84 + x * 64 : -70 + x * 76), 134 - Math.sin(p * Math.PI * 0.8) * (wind === null ? 34 + high * 24 : 24 + high * 9)];
+};
 /** 황금닭의 위치. 맨 앞줄을 왼쪽에서 오른쪽으로 달리다 한 번 되돌아온다. */
 export function henPos(at: number, hits: number): [number, number] {
   const p = at < 0.45 ? at / 0.45 : at < 0.7 ? 1 - ((at - 0.45) / 0.25) * 0.55 : 0.45 + ((at - 0.7) / 0.3) * 0.95;
@@ -107,10 +110,10 @@ export class Scene {
     people.forEach((p, i) => { if (SPOTS[p.id][1] > BOSS.y) drawPerson(p.id, i); });
     if (v.hen) { const [x, y] = henPos(v.hen.at, v.hen.hits), back = v.hen.at >= 0.45 && v.hen.at < 0.7; this.shadow(x + 6, 155, 20); this.flip(`hen_${Math.floor(t / 90) % 2}` as Sprite, x, y, back); if (!this.calm) this.put("spark", x + ((Math.floor(t / 70) * 7) % 28), y - ((Math.floor(t / 90) * 5) % 22)); }
     if (v.spark) {
-      const [x, y] = sparkPos(v.spark.at, v.spark.x, !!v.rival), k = Math.floor(t / 80) % 2;
+      const [x, y] = sparkPos(v.spark.at, v.spark.x, v.rival ? RIVALS[v.rival.index]!.wind : null), k = Math.floor(t / 80) % 2;
       g.fillStyle = k ? "rgba(255,246,208,.75)" : "rgba(255,211,78,.6)";
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + (k ? 0.4 : 0), R = 13 + k * 2; g.fillRect(Math.round(x + Math.cos(a) * R) - 1, Math.round(y + Math.sin(a) * R) - 1, 3, 3); }
-      this.mid("gold", x, y + 10);
+      if (v.spark.live && !v.spark.burnt) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + (k ? 0.4 : 0), R = 13 + k * 2; g.fillRect(Math.round(x + Math.cos(a) * R) - 1, Math.round(y + Math.sin(a) * R) - 1, 3, 3); }
+      this.mid(v.spark.burnt ? "burnt" : "gold", x, y + 10);
     }
     this.bits = this.bits.filter((b) => (b.life -= dt) > 0 && b.y < H + 8);
     for (const b of this.bits) { b.vy += 260 * dt; b.x += b.vx * dt; b.y += b.vy * dt; this.put(b.s, b.x, b.y); }
@@ -148,4 +151,4 @@ export class Scene {
   private shadow(x: number, y: number, w: number) { this.g.fillStyle = "rgba(58,34,22,.22)"; this.g.fillRect(Math.round(x) + 1, y - 1, w - 2, 1); this.g.fillRect(Math.round(x), y, w, 1); }
 }
 /** 황금 조각·황금닭을 눌렀다고 볼 거리(도화지 칸). 손가락 크기에 맞춰 넉넉하다. */
-export const HIT = { spark: 19, hen: 21 };
+export const HIT = { spark: 13, hen: 21 };

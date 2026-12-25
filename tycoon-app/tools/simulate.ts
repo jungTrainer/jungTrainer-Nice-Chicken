@@ -1,4 +1,5 @@
 // 가상 손님으로 진행 속도를 잰다. 실제 손님의 플레이 시간이 아니라 밸런스 비교용 추정치다.
+// CARD=카드id를 주면 그 비법 하나만(none이면 없이) 가진 채로 잰다.
 // node tools/simulate.ts [초당 누르기=4] [최대 실제 시간=60일]
 import { MENUS, REGIONS, STAFF } from "../apps/client/src/core/content.ts";
 import * as E from "../apps/client/src/core/engine.ts";
@@ -13,6 +14,7 @@ const mark = (k: string) => { if (seen.has(k)) return; seen.add(k); const m = s.
   log.push(`${k.padEnd(18)} 플레이 ${m < 60 ? m.toFixed(1) + "분" : (m / 60).toFixed(1) + "시간"} · 실제 ${w.toFixed(1)}시간 · 한번 ${fmtWon(E.tapValue(s, now))} · 초당 ${fmtWon(E.autoPerSec(s))} · 보유 ${fmtWon(s.money)}`); };
 // 하루 3번(20분씩) 접속, 나머지는 쉬는 수익. 첫 접속은 40분.
 const PREFER: CardId[] = ["quick_family", "strong_arm", "big_tip", "bargain", "sharp_eye", "hot_fever", "party_host", "night_shift", "famous", "scholar", "hen_friend", "long_combo"];
+const only = process.env["CARD"];
 const seenBy = { hen: 0, group: 0, battleTry: 0, battleLost: 0, fever: 0, star: 0 };
 let skill = 11; const chance = (p: number) => { skill = (skill * 48271) % 2147483647; return skill / 2147483647 < p; }; // 황금 조각 6할, 황금닭 7할을 잡는다
 let dodge = false, quiet = 0, longest = 0;
@@ -31,7 +33,7 @@ while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
   tapAcc += (tps * step) / 1000; while (tapAcc >= 1) {
     tapAcc--;
     if (s.hen && !dodge) { if (E.hitHen(s, now)?.caught) seenBy.hen++; continue; }
-    const hit = !!s.spark && now - s.spark.from > 500 && now - s.spark.from < 500 + step * 1.5 && chance(0.6);
+    const hit = !!s.spark && !s.spark.burnt && now - s.spark.from > 500 && now - s.spark.from < 500 + step * 1.5 && chance(0.6);
     for (const e of E.tap(s, now, hit)?.events ?? []) {
       if (e.type === "fever_start") { mark("첫 피버"); seenBy.fever++; }
       if (e.type === "guest_done" && e.first && e.id) mark("손님 " + Object.values(s.guests).filter((n) => n > 0).length + "종");
@@ -39,7 +41,8 @@ while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
     }
   }
   quiet += step; longest = Math.max(longest, quiet);
-  if (s.offer.length) { mark("첫 비법"); E.pickCard(s, PREFER.find((c) => s.offer.includes(c))!); }
+  if (only) { s.cards = only === "none" ? [] : [only as CardId]; s.offer = []; }
+  else if (s.offer.length) { mark("첫 비법"); E.pickCard(s, PREFER.find((c) => s.offer.includes(c))!); }
   if (E.rivalReady(s) && !s.battle) { E.startBattle(s, now); seenBy.battleTry++; }
   if (s.group && s.playMs % 1000 < step) E.serveGroup(s, s.group.wants[s.group.step]!, now);
   E.startRush(s, now); E.armJackpot(s, now);

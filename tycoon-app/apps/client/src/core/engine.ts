@@ -3,7 +3,7 @@ import { kstDay, type DailyId } from "@nice/shared";
 import { BALANCE as B, MENUS, REGIONS, RESEARCH, RESEARCH_MAX, RESEARCH_MENU_INDEX, RESEARCH_TIME_GROWTH, STAFF, STAFF_PERK_LEVEL, type MenuId, type ResearchId, type StaffId } from "./content.ts";
 import { FUN as F } from "./content-fun.ts";
 import { PM, autoMicroPerSec, autoPerSec, comboPermille, comboWindow, doublings, earn, fryerCost, groupUnit, hasCard, hasPerk, menuCost, pm, rand, staffCost, tapValue } from "./calc.ts";
-import { addFever, feverMult, funTap, funTick, sparkMult, type FunEvent } from "./fun.ts";
+import { addFever, feverMult, funTap, funTick, holdDuringGroup, sparkLive, sparkMult, type FunEvent } from "./fun.ts";
 import { geometric, type Won } from "./money.ts";
 import { inherit, type GameState, type GroupKind } from "./state.ts";
 
@@ -23,7 +23,7 @@ export function unlocked(s: GameState, t: BuyTarget): boolean {
   const i = STAFF.findIndex((m) => m.id === t.id);
   return s.regions > STAFF[i]!.region && s.menus.yang > 0 && (i === 0 || s.staff[STAFF[i - 1]!.id] > 0);
 }
-const costAt = (s: GameState, t: BuyTarget, lv: number) => (t.kind === "menu" ? (hasCard(s, "bargain") ? (menuCost(t.id, lv) * 3n) / 4n : menuCost(t.id, lv)) : t.kind === "staff" ? staffCost(t.id, lv) : fryerCost(lv));
+const costAt = (s: GameState, t: BuyTarget, lv: number) => (t.kind === "menu" ? (hasCard(s, "bargain") ? (menuCost(t.id, lv) * BigInt(100 - F.card.menuOff)) / 100n : menuCost(t.id, lv)) : t.kind === "staff" ? staffCost(t.id, lv) : fryerCost(lv));
 /** want만큼(0이면 살 수 있는 만큼) 살 때의 개수와 값 */
 export function quote(s: GameState, t: BuyTarget, want: number): { count: number; cost: Won } {
   const lv = levelOf(s, t);
@@ -52,7 +52,7 @@ export function rollDay(s: GameState, now: number): void {
   if (s.daily.day !== day) s.daily = { day, taps: 0, upgrades: 0, group: 0 };
 }
 
-export interface TapResult { won: Won; jackpot: boolean; spark: boolean; fever: boolean; combo: number; tierUp: boolean; events: GameEvent[] }
+export interface TapResult { won: Won; jackpot: boolean; spark: boolean; burnt: boolean; fever: boolean; combo: number; tierUp: boolean; events: GameEvent[] }
 /** 화면을 한 번 누른다. 너무 빠른 입력이면 null. onSpark: 튀어오른 황금 조각을 바로 눌렀는지 */
 export function tap(s: GameState, now: number, onSpark = false): TapResult | null {
   if (s.tapBudget < 1) return null;
@@ -61,17 +61,18 @@ export function tap(s: GameState, now: number, onSpark = false): TapResult | nul
   s.combo = before + 1;
   s.comboAt = now;
   if (s.combo > s.bestCombo) s.bestCombo = s.combo;
-  const p = comboPermille(s, s.combo), spark = onSpark && !!s.spark && now < s.spark.until, fever = now < s.feverUntil;
+  const p = comboPermille(s, s.combo), spark = onSpark && sparkLive(s, now) && !s.spark!.burnt, burnt = onSpark && sparkLive(s, now) && !!s.spark!.burnt, fever = now < s.feverUntil;
   let won = ((tapValue(s, now) * pm(p)) / PM) * feverMult(s, now);
   if (spark) { won *= sparkMult(s); s.spark = null; s.sparks++; }
+  if (burnt) s.spark = null;
   const jackpot = s.jackpotArmed;
   if (jackpot) { won *= BigInt(B.jackpot.mult); s.jackpotArmed = false; s.jackpotReadyAt = now + B.jackpot.cooldownMs; }
   s.taps++;
   s.daily.taps++;
   earn(s, won);
   const events: GameEvent[] = [];
-  funTap(s, spark, now, events as FunEvent[]);
-  return { won, jackpot, spark, fever, combo: s.combo, tierUp: p > comboPermille(s, before), events };
+  funTap(s, spark, burnt, now, events as FunEvent[]);
+  return { won, jackpot, spark, burnt, fever, combo: s.combo, tierUp: p > comboPermille(s, before), events };
 }
 
 export function buy(s: GameState, t: BuyTarget, want = 1): GameEvent[] | null {
@@ -107,7 +108,7 @@ export const handDown = (s: GameState, now: number): GameState | null => (canInh
 
 export const researchOpen = (s: GameState) => s.menus[MENUS[RESEARCH_MENU_INDEX].id] > 0 || s.legacy > 0;
 export const researchMs = (id: ResearchId, lv: number) => Number(geometric(BigInt(RESEARCH.find((r) => r.id === id)!.baseMs), RESEARCH_TIME_GROWTH, lv));
-export const researchTime = (s: GameState, id: ResearchId) => Math.round(researchMs(id, s.research[id]) * (hasCard(s, "scholar") ? 0.5 : 1));
+export const researchTime = (s: GameState, id: ResearchId) => Math.round(researchMs(id, s.research[id]) / (hasCard(s, "scholar") ? F.card.research : 1));
 export function startResearch(s: GameState, id: ResearchId, now: number): boolean {
   if (!researchOpen(s) || s.researching || s.research[id] >= RESEARCH_MAX) return false;
   s.researching = { id, endsAt: now + researchTime(s, id) };
@@ -155,7 +156,7 @@ function endGroup(s: GameState, now: number, events: GameEvent[]): void {
   events.push({ type: "group_end", reward, perfect, cleared });
   if (cleared) { earn(s, reward); s.groupsDone++; s.daily.group++; addFever(s, F.fever.perGroup, now, events as FunEvent[]); }
 }
-const groupPay = (s: GameState, now: number) => groupUnit(s, now) * (hasCard(s, "party_host") ? 3n : 1n);
+const groupPay = (s: GameState, now: number) => groupUnit(s, now) * (hasCard(s, "party_host") ? BigInt(F.card.group) : 1n);
 export function serveGroup(s: GameState, id: MenuId, now: number): { correct: boolean; won: Won; events: GameEvent[] } | null {
   const g = s.group, events: GameEvent[] = [];
   if (!g || now >= g.endsAt) return null;
@@ -177,6 +178,7 @@ export function tick(s: GameState, dt: number, now: number): TickResult {
   rollDay(s, now);
   s.playMs += dt;
   s.tapBudget = Math.min(B.maxTapsPerSec, s.tapBudget + (dt * B.maxTapsPerSec) / 1000);
+  if (s.group) holdDuringGroup(s, dt); // 주문을 맞히는 동안 콤보·피버·손님의 시간은 멈춘다
   if (s.combo && now - s.comboAt > comboWindow(s)) s.combo = 0;
 
   const micro = (autoMicroPerSec(s) * BigInt(Math.round(dt))) / PM + s.carry;
@@ -197,7 +199,7 @@ export function tick(s: GameState, dt: number, now: number): TickResult {
   finishResearch(s, now, events);
   spendCredits(s, now, events);
   if (s.group && now >= s.group.endsAt) endGroup(s, now, events);
-  if (!s.group && !s.battle && !s.hen && s.playMs >= s.groupAt && startGroup(s, now)) events.push({ type: "group_start" });
+  if (!s.group && !s.battle && !s.hen && now >= s.feverUntil && !s.guest?.until && s.playMs >= s.groupAt && startGroup(s, now)) events.push({ type: "group_start" });
   if (s.stories < s.regions && s.regionEarned >= REGIONS[s.stories]!.goal) {
     s.stories++;
     events.push({ type: "story_done", region: s.stories - 1 });
@@ -222,7 +224,7 @@ export function offline(s: GameState, now: number): Offline | null {
   const ms = Math.min(away, B.offlineMaxMs);
   let p = B.offlinePermille + s.research.fresh_oil * RESEARCH[4].per * 0.5;
   if (hasPerk(s, "daughter1")) p *= 1.2;
-  if (hasCard(s, "night_shift")) p *= 2;
+  if (hasCard(s, "night_shift")) p *= F.card.night;
   const won = (((autoMicroPerSec(s) * BigInt(Math.floor(ms / 1000))) / 1_000_000n) * pm(Math.round(p))) / PM;
   return won > 0n ? { ms, won, capped: away > B.offlineMaxMs } : null;
 }
@@ -265,7 +267,7 @@ export function clampTimers(s: GameState, now: number): void {
   s.jackpotReadyAt = Math.min(s.jackpotReadyAt, now + B.jackpot.cooldownMs);
   s.spatulaUntil = Math.min(s.spatulaUntil, now + 96 * B.spatula.ms);
   if (s.researching) s.researching.endsAt = Math.min(s.researching.endsAt, now + researchMs(s.researching.id, s.research[s.researching.id]));
-  s.feverUntil = Math.min(s.feverUntil, now + F.fever.ms + F.fever.cardMs);
+  s.feverUntil = Math.min(s.feverUntil, now + F.fever.ms * F.card.feverX);
   if (s.comboAt > now) s.comboAt = 0;
   if (s.lastSeen > now) s.lastSeen = now;
 }

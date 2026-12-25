@@ -9,7 +9,7 @@ export type GroupKind = "normal" | "memory" | "speed";
 export interface GroupOrder { kind: GroupKind; wants: MenuId[]; step: number; missed: number; hideAt: number; endsAt: number }
 /** got: 지금까지 담은 조각, hand: 그중 손으로 튀긴 조각, until: 떠나는 때(0이면 기다린다) */
 export interface GuestNow { id: GuestId; want: MenuId; need: number; got: number; hand: number; until: number }
-export interface Battle { index: number; startsAt: number; endsAt: number; points: number; goal: number }
+export interface Battle { index: number; startsAt: number; endsAt: number; points: number; goal: number; tapAt: number }
 
 export interface GameState {
   v: typeof SAVE_VERSION;
@@ -59,7 +59,7 @@ export interface GameState {
   served: number;
   /** 도감: 손님마다 직접 판 횟수 */
   guests: Record<GuestId, number>;
-  spark: { from: number; until: number; x: number } | null;
+  spark: { from: number; until: number; x: number; burnt?: boolean } | null;
   sparkAt: number;
   sparks: number;
   hen: { from: number; until: number; hits: number } | null;

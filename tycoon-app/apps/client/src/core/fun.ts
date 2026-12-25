@@ -1,6 +1,6 @@
 // 재미 요소: 손님과 도감, 황금 조각, 피버, 황금닭, 비법 카드, 라이벌 대결.
 // 화면을 모르며 엔진(engine.ts)의 tap·tick에서 불린다. 돈이나 황금알을 내고 확률을 사는 장치는 없다.
-import { BALANCE as B, MENUS } from "./content.ts";
+import { BALANCE as B, MENUS, RESEARCH_MAX } from "./content.ts";
 import { CARDS, FUN as F, GUESTS, RIVALS, type CardId, type Guest, type GuestId } from "./content-fun.ts";
 import { autoPerSec, comboPermille, earn, groupUnit, hasCard, rand, tapValue } from "./calc.ts";
 import type { Won } from "./money.ts";
@@ -16,22 +16,23 @@ const guestOf = (id: GuestId): Guest => GUESTS.find((g) => g.id === id)!;
 /** 최근에 손으로 누르고 있었는지. 자리를 비운 사이 특별한 손님이나 황금닭이 헛걸음하지 않게 한다. */
 const active = (s: GameState, now: number, ms: number) => now - s.comboAt <= ms;
 export const isFever = (s: GameState, now: number) => now < s.feverUntil;
-export const feverMult = (s: GameState, now: number) => (isFever(s, now) ? BigInt(F.fever.mult) : 1n);
+export const feverMult = (s: GameState, now: number) => (isFever(s, now) ? BigInt(F.fever.mult * (hasCard(s, "hot_fever") ? F.card.feverMult : 1)) : 1n);
 
 /* ---------- 피버 ---------- */
+export const feverMs = (s: GameState) => F.fever.ms * (hasCard(s, "hot_fever") ? F.card.feverX : 1);
 export function addFever(s: GameState, points: number, now: number, ev: FunEvent[]): void {
   if (isFever(s, now)) return;
   s.feverGauge += points;
   if (s.feverGauge < F.fever.full) return;
   s.feverGauge = 0;
-  s.feverUntil = now + F.fever.ms + (hasCard(s, "hot_fever") ? F.fever.cardMs : 0);
+  s.feverUntil = now + feverMs(s);
   ev.push({ type: "fever_start" });
 }
 
 /* ---------- 손님 ---------- */
 export const guestPool = (s: GameState) => GUESTS.filter((g) => g.region < s.regions);
 function spawnGuest(s: GameState, now: number, ev: FunEvent[]): void {
-  const lively = active(s, now, 5000), roll = rand(s) * 100, more = hasCard(s, "famous") ? 2 : 1;
+  const lively = active(s, now, 5000), roll = rand(s) * 100, more = hasCard(s, "famous") ? F.card.special : 1;
   const tier = !lively ? "common" : roll < F.guest.starPct * more ? "star" : roll < (F.guest.starPct + F.guest.rarePct) * more ? "rare" : "common";
   const pool = guestPool(s).filter((g) => g.tier === tier);
   // 지금 지점의 손님이 다른 지점 손님보다 두 배 자주 온다.
@@ -50,7 +51,7 @@ function feed(s: GameState, n: number, byHand: boolean, now: number, ev: FunEven
   if (g.got < g.need) return;
   const info = guestOf(g.id), hand = Math.min(g.hand, g.need), counted = hand * 2 >= g.need;
   // 팁은 손으로 튀긴 만큼만 준다. 자리를 비워도 손님은 오지만 도감과 팁은 직접 팔아야 는다.
-  const won = tapValue(s, now) * BigInt(hand) * BigInt(F.guest.tip[info.tier]) * (hasCard(s, "big_tip") ? 2n : 1n);
+  const won = tapValue(s, now) * BigInt(hand) * BigInt(F.guest.tip[info.tier]) * (hasCard(s, "big_tip") ? BigInt(F.card.tip) : 1n) * (hasCard(s, "famous") && info.tier !== "common" ? BigInt(F.card.specialTip) : 1n);
   const before = s.guests[g.id];
   if (counted) s.guests[g.id]++;
   s.guest = null;
@@ -63,8 +64,10 @@ export const dexStars = (visits: number) => F.dexSteps.filter((n) => visits >= n
 export const dexComplete = (s: GameState, region: number) => GUESTS.filter((g) => g.region === region).every((g) => s.guests[g.id] > 0);
 
 /* ---------- 황금 조각 ---------- */
+/** 막 튀어오른 순간에는 아직 맞지 않는다. 튀김기만 보고 두드려서는 잡히지 않게 한다. */
+export const sparkLive = (s: GameState, now: number) => !!s.spark && now >= s.spark.from + F.spark.blindMs && now < s.spark.until;
 /** 튀어오른 황금 조각을 눌렀을 때의 값(콤보·피버 포함) */
-export const sparkMult = (s: GameState) => BigInt(F.spark.mult * (hasCard(s, "sharp_eye") ? 3 : 1));
+export const sparkMult = (s: GameState) => BigInt(F.spark.mult * (hasCard(s, "sharp_eye") ? F.card.spark : 1));
 
 /* ---------- 황금닭 ---------- */
 export interface HenResult { won: Won; caught: boolean; events: FunEvent[] }
@@ -78,7 +81,7 @@ export function hitHen(s: GameState, now: number): HenResult | null {
   let won = tapValue(s, now) * BigInt(F.hen.hitMult);
   const caught = hen.hits >= F.hen.hits;
   if (caught) {
-    won += groupUnit(s, now) * BigInt(F.hen.rewardMult) * (hasCard(s, "hen_friend") ? 2n : 1n);
+    won += groupUnit(s, now) * BigInt(F.hen.rewardMult) * (hasCard(s, "hen_friend") ? BigInt(F.card.hen) : 1n);
     s.hen = null; s.hensCaught++;
     s.henAt = nextHen(s);
     addFever(s, F.fever.full, now, events);
@@ -88,15 +91,17 @@ export function hitHen(s: GameState, now: number): HenResult | null {
 }
 function nextHen(s: GameState): number {
   const wait = F.hen.minMs + rand(s) * (F.hen.maxMs - F.hen.minMs);
-  return s.playMs + Math.round(wait * (hasCard(s, "hen_friend") ? 0.6 : 1));
+  return s.playMs + Math.round(wait * (hasCard(s, "hen_friend") ? F.card.henGap : 1));
 }
 
 /* ---------- 비법 카드 ---------- */
 /** 지금까지 고를 수 있었던 횟수: 세 번째 메뉴를 열 때 1번, 지점을 열 때마다 1번 */
 export const picksEarned = (s: GameState) => (s.menus.soy_hot > 0 ? 1 : 0) + (s.regions - 1);
+/** 연구를 다 마쳤으면 연구 카드는 쓸모가 없으므로 내놓지 않는다. */
+const researchDone = (s: GameState) => Object.values(s.research).every((n) => n >= RESEARCH_MAX);
 function offerCards(s: GameState, ev: FunEvent[]): void {
   if (s.offer.length || s.cards.length >= picksEarned(s)) return;
-  const left = CARDS.filter((c) => !s.cards.includes(c.id)).map((c) => c.id);
+  const left = CARDS.filter((c) => !s.cards.includes(c.id) && !(c.id === "scholar" && researchDone(s))).map((c) => c.id);
   while (s.offer.length < 3 && left.length) s.offer.push(left.splice(Math.floor(rand(s) * left.length), 1)[0]!);
   if (s.offer.length) ev.push({ type: "card_offer" });
 }
@@ -113,7 +118,7 @@ export const battleGoal = (s: GameState, i: number) => Math.round(RIVALS[i]!.goa
 export function startBattle(s: GameState, now: number): boolean {
   if (!rivalReady(s)) return false;
   const i = s.rivals;
-  s.battle = { index: i, startsAt: now + F.battle.countdownMs, endsAt: now + F.battle.countdownMs + F.battle.ms, points: 0, goal: battleGoal(s, i) };
+  s.battle = { index: i, startsAt: now + F.battle.countdownMs, endsAt: now + F.battle.countdownMs + F.battle.ms, points: 0, goal: battleGoal(s, i), tapAt: 0 };
   s.combo = 0; s.guest = null; s.hen = null; s.spark = null;
   s.sparkAt = s.playMs + F.battle.countdownMs + 1500;
   return true;
@@ -131,7 +136,7 @@ export function quitBattle(s: GameState): void { s.battle = null; }
 export function battlePoints(s: GameState, points: number, now: number, ev: FunEvent[]): void {
   const b = s.battle;
   if (!b || !battleOn(s, now)) return;
-  b.points += points * (isFever(s, now) ? 2 : 1);
+  b.points = Math.max(0, b.points + (points > 0 && isFever(s, now) ? points * F.battle.feverMult : points));
   if (b.points >= b.goal) endBattle(s, true, now, ev);
 }
 function endBattle(s: GameState, won: boolean, now: number, ev: FunEvent[]): void {
@@ -143,10 +148,17 @@ function endBattle(s: GameState, won: boolean, now: number, ev: FunEvent[]): voi
 }
 
 /* ---------- tap과 tick에서 부르는 곳 ---------- */
-export function funTap(s: GameState, spark: boolean, now: number, ev: FunEvent[]): void {
-  battlePoints(s, comboPermille(s, s.combo) + (spark ? F.battle.sparkPoints * 1000 : 0), now, ev);
+export function funTap(s: GameState, spark: boolean, burnt: boolean, now: number, ev: FunEvent[]): void {
+  const b = s.battle;
+  let heat = 1;
+  if (b) {
+    heat = 0;
+    let points = spark ? F.battle.sparkPoints * 1000 : burnt ? -F.battle.burntPoints * 1000 : 0;
+    if (!burnt && now - b.tapAt >= F.battle.tapGapMs) { b.tapAt = now; heat = 1; points += Math.min(2000, comboPermille(s, s.combo)) * F.battle.tapPoints; } // 마구 두드린다고 더 벌지는 않는다
+    battlePoints(s, points, now, ev);
+  }
   if (!s.battle) feed(s, spark ? F.spark.pieces : 1, true, now, ev);
-  addFever(s, spark ? F.fever.perSpark : 1, now, ev);
+  addFever(s, spark ? F.fever.perSpark : heat, now, ev);
 }
 export function funTick(s: GameState, dt: number, now: number): FunEvent[] {
   const ev: FunEvent[] = [];
@@ -157,8 +169,9 @@ export function funTick(s: GameState, dt: number, now: number): FunEvent[] {
 
   if (!s.group && !s.spark && s.playMs >= s.sparkAt && active(s, now, 3000) && (!s.battle || fighting)) {
     const [lo, hi] = fighting ? F.battle.sparkGap : F.spark.gap;
-    s.spark = { from: now, until: now + F.spark.lifeMs, x: rand(s) };
-    s.sparkAt = s.playMs + F.spark.lifeMs + lo + Math.round(rand(s) * (hi - lo));
+    const foe = s.battle ? RIVALS[s.battle.index]! : null, life = foe?.lifeMs || F.spark.lifeMs;
+    s.spark = { from: now, until: now + life, x: rand(s), burnt: !!foe && rand(s) < foe.burnt };
+    s.sparkAt = s.playMs + life + lo + Math.round(rand(s) * (hi - lo));
     ev.push({ type: "spark" });
   }
   if (s.hen && now >= s.hen.until) { s.hen = null; s.henAt = nextHen(s); ev.push({ type: "hen_gone" }); }
@@ -176,15 +189,19 @@ export function funTick(s: GameState, dt: number, now: number): FunEvent[] {
   offerCards(s, ev);
   return ev;
 }
+/** 단체 주문을 맞히는 동안 콤보·피버·손님의 시간을 멈춘다. */
+export function holdDuringGroup(s: GameState, gap: number): void {
+  if (s.guest?.until) s.guest.until += gap;
+  if (s.feverUntil) s.feverUntil += gap;
+  if (s.combo) s.comboAt += gap;
+}
 /** 창을 읽는 동안 gap만큼 시간을 멈춘다. */
 export function holdTimers(s: GameState, gap: number): void {
   if (s.group) { s.group.endsAt += gap; if (s.group.hideAt) s.group.hideAt += gap; }
-  if (s.guest?.until) s.guest.until += gap;
+  if (!s.group) holdDuringGroup(s, gap); // 주문 중에는 tick이 이미 멈춰 준다
   if (s.hen) { s.hen.from += gap; s.hen.until += gap; }
   if (s.spark) { s.spark.from += gap; s.spark.until += gap; }
   if (s.battle) { s.battle.startsAt += gap; s.battle.endsAt += gap; }
-  if (s.feverUntil) s.feverUntil += gap;
-  if (s.combo) s.comboAt += gap;
   if (!s.group) s.groupAt = Math.max(s.groupAt, s.playMs + B.group.afterDialogMs);
   if (!s.hen) s.henAt = Math.max(s.henAt, s.playMs + B.group.afterDialogMs);
 }

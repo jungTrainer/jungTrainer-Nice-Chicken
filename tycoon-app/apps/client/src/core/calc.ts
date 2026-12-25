@@ -1,6 +1,6 @@
 // 돈 계산. 상태를 읽기만 하는 함수들과, 돈을 더하는 earn·난수 rand.
 import { BALANCE as B, MENUS, REGIONS, RESEARCH, STAFF, STAFF_PERK_LEVEL, STAFF_TRIPLE_LEVEL, type MenuId, type StaffId } from "./content.ts";
-import { FUN as F, GUESTS, type CardId } from "./content-fun.ts";
+import { FUN as F, GUESTS, RIVALS, type CardId } from "./content-fun.ts";
 import { geometric, type Won } from "./money.ts";
 import type { GameState } from "./state.ts";
 
@@ -31,9 +31,9 @@ export function pieceValue(s: GameState): Won {
   v = (v * pm(1000 + dexTotal(s) * F.dexPermille) * pm(1000 + s.trophies * F.trophyPermille)) / (PM * PM);
   return v * (pm(B.legacyPermille) / PM) ** BigInt(s.legacy);
 }
-export const comboWindow = (s: GameState) => B.comboWindowMs + (hasPerk(s, "daughter2") ? 1000 : 0) + (hasCard(s, "long_combo") ? 2000 : 0);
+export const comboWindow = (s: GameState) => (s.battle ? (RIVALS[s.battle.index]?.comboMs ?? 0) : 0) || B.comboWindowMs + (hasPerk(s, "daughter2") ? 1000 : 0) + (hasCard(s, "long_combo") ? F.card.comboMs : 0);
 /** [콤보 수, 배율]. 비법 '멈추지 않는 손'이 있으면 한 단계가 더 생긴다. */
-export const comboTiers = (s: GameState): readonly (readonly [number, number])[] => (hasCard(s, "long_combo") ? [...B.comboTiers, [200, 3000]] : B.comboTiers);
+export const comboTiers = (s: GameState): readonly (readonly [number, number])[] => (hasCard(s, "long_combo") ? [...B.comboTiers, F.card.comboTier] : B.comboTiers);
 export function comboPermille(s: GameState, combo: number): number {
   let p = 1000;
   for (const [at, v] of comboTiers(s)) if (combo >= at) p = v;
@@ -46,7 +46,7 @@ export function tapValue(s: GameState, now: number): Won {
   let v = pieceValue(s) * fryerPieces(s.fryer) + (autoPerSec(s) * pm(B.tapShareOfAuto)) / PM;
   v = (v * pm(1000 + s.research.crispy * RESEARCH[1].per)) / PM;
   if (hasPerk(s, "neighbor")) v = (v * 1300n) / PM;
-  if (hasCard(s, "strong_arm")) v *= 2n;
+  if (hasCard(s, "strong_arm")) v *= BigInt(F.card.tap);
   if (now < s.spatulaUntil) v = (v * pm(B.spatula.permille)) / PM;
   return v;
 }
@@ -62,7 +62,7 @@ export function autoMicroPerSec(s: GameState): bigint {
   for (const x of STAFF) rate += staffRate(x.id, s.staff[x.id]);
   let v = pieceValue(s) * rate * pm(1000 + s.research.training * RESEARCH[2].per); // 조각‰ × ‰
   if (hasPerk(s, "soninlaw")) v = (v * 1300n) / PM;
-  return hasCard(s, "quick_family") ? v * 2n : v;
+  return hasCard(s, "quick_family") ? (v * BigInt(F.card.family * 10)) / 10n : v;
 }
 export const autoPerSec = (s: GameState): Won => autoMicroPerSec(s) / 1_000_000n;
 
