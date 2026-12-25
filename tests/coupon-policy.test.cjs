@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),path=require('node:path');
 const {test}=require('node:test');
 const {harness,NOW,KEY}=require('./helpers/game.cjs');
-const {game,fixture}=harness();
+const {game,fixture}=harness({ benefits: true });
 const accept=p=>p.on('dialog',d=>d.accept());
 async function activate(p){await p.evaluate(()=>{state.couponLedger.dailyFrom=state.couponLedger.weeklyFrom=Date.now();state.missions.dailyRewardPolicy=state.missions.weeklyRewardPolicy=2;save(true);});}
 async function at(p,ts){await p.evaluate(ts=>{window.testNow=ts;sessionStorage.setItem('testNow',ts);},ts);}

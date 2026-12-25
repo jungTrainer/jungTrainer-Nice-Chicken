@@ -3,6 +3,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { pwaHarness } = require("./helpers/pwa.cjs");
 const { scenario } = pwaHarness();
+const { scenario: couponScenario } = pwaHarness({ benefits: true });
 const KEY = "niceChicken_idleServe_vFinal";
 const wait = async (p, fn, arg) => {
   if (fn.constructor.name !== "AsyncFunction")
@@ -390,7 +391,7 @@ test("saved import/reset publish authoritative state; reader cannot restore prev
   ));
 
 test("late PIN cannot use another root after import and ownership token changes", async () =>
-  scenario(
+  couponScenario(
     async (s) => {
       const a = s.page;
       a.on("dialog", (d) => d.accept());

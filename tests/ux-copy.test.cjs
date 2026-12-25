@@ -15,8 +15,7 @@ for(const width of [360,390]) {
   await stable(p);const before=await snapshot(p);
   assert.equal(await p.locator('#modalProfile details').first().evaluate(d=>d.open),false);
   assert.equal(await p.locator('#modalProfile .ux-intro > p').count(),3);
-  assert.equal(await p.locator('#profileWelcomeNotice').isVisible(),true);
-  assert.match(await p.locator('#profileWelcomeNotice').innerText(),/웰컴 음료 1장.*내일부터/);
+  assert.equal(await p.locator('#profileWelcomeNotice').isVisible(),false);
   assert.equal(await p.locator('#saveName').isVisible(),true);
   const summary=p.locator('#modalProfile summary').first();await summary.tap();
   assert.equal(await p.locator('#modalProfile details').first().evaluate(d=>d.open),true);
@@ -27,23 +26,27 @@ for(const width of [360,390]) {
   const box=await summary.boundingBox();assert.ok(box.height>=44);
   await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
  },{viewport:{width,height:844}}));
- test(`${width}px customer surfaces contain no developer copy, including expanded details`,async()=>game(fixture(),async p=>{
+ // 실제 배포 화면과, 보존해 둔 쿠폰 화면을 모두 확인한다.
+ for(const benefits of [false,true])test(`${width}px customer surfaces contain no developer copy, including expanded details${benefits?' (archived coupons)':''}`,async()=>game(fixture(),async p=>{
   await stable(p);const before=await snapshot(p);
-  for(const [open,id] of [['[data-panel="upg"]','panel-upg'],['[data-panel="res"]','panel-res'],['[data-panel="mis"]','panel-mis'],['[data-panel="shr"]','panel-shr'],['#openMap','modalExpansion'],['#openSettings','modalSettings']]){
+  for(const [open,id] of [['[data-panel="upg"]','panel-upg'],['[data-panel="res"]','panel-res'],['[data-panel="mis"]','panel-mis'],...(benefits?[['[data-panel="shr"]','panel-shr']]:[]),['#openMap','modalExpansion'],['#openSettings','modalSettings']]){
    await p.locator(open).tap();await p.locator('#'+id+' details').evaluateAll(ds=>ds.forEach(d=>d.open=true));
    const text=await customerText(p,'#'+id);assert.deepEqual(text.match(banned),null,`${id}: ${text}`);
    await p.keyboard.press('Escape');
   }
-  await p.locator('#openSettings').tap();await p.locator('#openCoupons').tap();
+  await p.locator('#openSettings').tap();
+  if(benefits){
+  await p.locator('#openCoupons').tap();
   await p.locator('#modalCoupons details').evaluateAll(ds=>ds.forEach(d=>d.open=true));
   const couponText=await customerText(p,'#modalCoupons');assert.deepEqual(couponText.match(banned),null);
   assert.doesNotMatch(couponText,/\bPIN\b|테이블|기기 간.*공유/);
   await p.locator('#showStaffCoupon').tap();assert.match(await p.locator('#staffCouponView').innerText(),/서버 인증이 아닙니다/);
   await p.locator('#hideStaffCoupon').tap();await p.keyboard.press('Escape');
   await p.locator('#openExchange').tap();assert.deepEqual((await customerText(p,'#modalExchange')).match(banned),null);await p.keyboard.press('Escape');
+  }
   await p.locator('#openGameGuide').tap();assert.deepEqual((await customerText(p,'#modalGameGuide')).match(banned),null);await p.keyboard.press('Escape');await p.keyboard.press('Escape');
   assert.deepEqual(await snapshot(p),before,'viewing copy/details cannot grant, normalize or save benefits');
- },{viewport:{width,height:844}}));
+ },{viewport:{width,height:844},benefits}));
 }
 test('attendance labels follow stored seven/five goals without changing titles, progress or paid state',async()=>game(fixture(),async p=>{
  await stable(p);const before=await snapshot(p);await p.locator('[data-panel="mis"]').tap();
@@ -63,13 +66,13 @@ test('disabled certificate action is visibly disabled; expired HQ certificate ma
  await p.evaluate(()=>{state.cert.validUntil=Date.now()+86400000;state.missions.weeklyCompletedAt=0;updateUI();});
  assert.equal(await p.locator('#useCertDrink').isDisabled(),false,'valid HQ certificate stays usable across branch mission weeks');
  assert.deepEqual(await p.evaluate(()=>state.coupons),{drink:3,veg:7});assert.equal(await p.evaluate(()=>state.cert.usedAt),0);
-}));
+},{benefits:true}));
 test('modern reward labels and welcome visibility reflect eligibility without changing issued coupons',async()=>game(fixture(),async p=>{
  await stable(p);await p.evaluate(()=>{state.missions.dailyRewardPolicy=state.missions.weeklyRewardPolicy=2;updateUI();});const before=await snapshot(p);
  assert.equal(await p.locator('#profileWelcomeNotice').isVisible(),false);
  await p.locator('[data-panel="mis"]').tap();assert.match(await p.locator('#dailyRewardInfo').innerText(),/음료 스탬프 \+1/);assert.match(await p.locator('#weeklyRewardInfo').innerText(),/음료 스탬프 \+2/);
  assert.deepEqual((await customerText(p,'#panel-mis')).match(banned),null);await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
-}));
+},{benefits:true}));
 test('summary participates in modal keyboard focus containment and restores opener on Escape',async()=>game(fixture(),async p=>{
  await p.locator('#openSettings').tap();const summary=p.locator('#modalSettings summary').first();await summary.focus();await p.keyboard.press('Enter');
  assert.equal(await summary.evaluate(s=>s.parentElement.open),true);

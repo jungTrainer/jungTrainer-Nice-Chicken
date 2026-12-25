@@ -328,7 +328,7 @@ test("unexpired headquarters certificate remains paid across branch weeks and re
     assert.equal(r.drink, 1);
     await p.reload();
     assert.equal(await p.evaluate(() => state.coupons.drink), 1);
-  }));
+  }, { benefits: true }));
 
 test("legacy and backup saves preserve shared staff values and independent pending receipts", async () => {
   const f = fixture({

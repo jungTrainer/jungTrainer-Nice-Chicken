@@ -205,7 +205,9 @@ function renderPanel(key) {
   // --- [3] 미션 패널 (mis) ---
   else if (key === "mis") {
     RepeatMissions.render();
-    if (document.querySelector("#panel-mis.on,#panel-shr.on,#modalCoupons.on")) CouponPolicy.render();
+    if (COUPON_POLICY.retired) for (const [id, text] of [["dailyRewardInfo", `모두 채우면 배달·온라인 수익이 ${CONFIG.dailyClearBuffMin}분 동안 2배가 돼요.`], ["weeklyRewardInfo", ""]])
+      document.getElementById(id).textContent = text;
+    else if (document.querySelector("#panel-mis.on,#panel-shr.on,#modalCoupons.on")) CouponPolicy.render();
     if (modalExchange?.classList.contains("on")) renderExchange();
     misGuide.innerHTML = `일간 미션을 채워 출석 도장을 모아요. 이번 주 목표는 <span data-weekly-stamp-target>${RepeatMissions.weeklyStampTarget()}</span>개예요.`;
     dailyList.innerHTML = "";
@@ -217,7 +219,8 @@ function renderPanel(key) {
       weeklyList.appendChild(weeklyRow(m));
 
     const st = certStatusText();
-    weeklyNote.innerHTML = `주간 미션을 모두 채우면 인증서를 받아요.<br><span style="color:#555;">${st.msg}</span>`;
+    if (COUPON_POLICY.retired) weeklyNote.textContent = `모두 채우면 배달·온라인 수익이 ${CONFIG.weeklyClearBuffMin / 60}시간 동안 2배가 돼요.`;
+    else weeklyNote.innerHTML = `주간 미션을 모두 채우면 인증서를 받아요.<br><span style="color:#555;">${st.msg}</span>`;
   }
 
   // --- [4] 인증서 패널 (shr) ---
@@ -322,7 +325,7 @@ function weeklyRow(m) {
   const wrap = missionRow(m);
   wrap.querySelector("h4").textContent = m.type === "stamp" ? `출석 도장 ${m.target}` : m.title;
   const note = document.createElement("div");
-  note.className = "cost"; note.textContent = "모두 채우면 인증서를 받아요";
+  note.className = "cost"; note.textContent = COUPON_POLICY.retired ? "" : "모두 채우면 인증서를 받아요";
   wrap.querySelector(".info").append(note);
   return wrap;
 }

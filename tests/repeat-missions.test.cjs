@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 const { test } = require('node:test');
 const { harness, NOW } = require('./helpers/game.cjs');
-const { game, fixture } = harness();
+const { game, fixture } = harness({ benefits: true });
 const accept = p => p.on('dialog',d=>d.accept());
 async function coupons(p) { await p.locator('#openSettings').tap(); await p.locator('#openCoupons').tap(); }
 async function visit(p, table='3번') { await p.locator('#serviceTable').fill(table); await p.locator('#startServiceVisit').tap(); if(await p.locator('#modalPin').evaluate(e=>e.classList.contains('on'))) await pin(p); }

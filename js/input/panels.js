@@ -171,7 +171,7 @@ safeOn(
    Icon explanations
 -------------------- */
 safeOn(document.getElementById("statMoney"), "click", () =>
-  showToast("💰 보유 금액: 업그레이드/연구/확장/교환상점에 사용해요."),
+  showToast("💰 보유 금액: 업그레이드/연구/확장에 사용해요."),
 );
 safeOn(document.getElementById("statRep"), "click", () =>
   showToast("⭐ 평점(0~5): 손님 이탈/오답 시 하락, 정확 서빙 시 상승!"),
@@ -206,7 +206,7 @@ safeOn(document.getElementById("statToday"), "click", () =>
   showInfoToast("📆 오늘 매출", [
     ["범위", "접속 중(온라인)"],
     ["리셋", "매일 0시"],
-    ["스탬프", "일간 목표 달성에 사용"],
+    ["미션", "일간 목표 달성에 사용"],
   ]),
 );
 safeOn(document.getElementById("statTotal"), "click", () => {

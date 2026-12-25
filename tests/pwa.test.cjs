@@ -669,17 +669,9 @@ for (const [name, viewport] of [
         await page.reload();
         assert.deepEqual(await ledger(page), before);
         await settings(page);
-        await page.locator("#openCoupons").tap();
-        await page.locator("#useVegCoupon").tap();
-        assert.ok(
-          (await page.locator("#modalPin").textContent()).includes(
-            "서버 검증이나 매장 승인",
-          ),
-        );
-        await page.locator("#pinInput").fill("0000");
-        await page.keyboard.press("Escape");
+        // 실물 쿠폰은 종료했다. 입구는 사라지고 저장된 수량은 그대로 남는다.
+        assert.equal(await page.locator("#openCoupons").isVisible(), false);
         assert.equal(await page.evaluate(() => state.coupons.veg), 7);
-        await page.keyboard.press("Escape");
         await page.locator("#resetAll").tap();
         assert.deepEqual(
           await page.evaluate(() => [

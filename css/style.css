@@ -853,3 +853,7 @@ textarea{min-height:88px;}
 
 .shop-name{flex-wrap:wrap;}
 .nameTag{white-space:nowrap;}
+
+/* 실물 쿠폰 종료(2026-12-25): COUPON_POLICY.retired일 때 관련 화면을 숨긴다. */
+body:not(.benefits-on) [data-benefit]{display:none!important;}
+body.benefits-on [data-no-benefit]{display:none!important;}

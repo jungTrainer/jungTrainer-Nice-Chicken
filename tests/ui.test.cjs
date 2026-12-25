@@ -119,7 +119,7 @@ for (const [name, width, height] of sizes) {
     game(
       fixture({ money: 1e12 }),
       async (p) => {
-        for (const key of ["upg", "res", "mis", "shr"]) {
+        for (const key of ["upg", "res", "mis"]) {
           await p.locator(`.navBtn[data-panel="${key}"]`).tap();
           await bounded(p, `#panel-${key}`);
           await bounded(p, "nav");
@@ -303,7 +303,7 @@ test("nested coupons and PIN restore parent focus and block background actions",
       await p.evaluate(() => document.activeElement.id),
       "openSettings",
     );
-  }));
+  }, { benefits: true }));
 test("touch purchase executes once and menu serving survives reload", async () =>
   game(fixture({ money: 1e9 }), async (p) => {
     await p.locator('.navBtn[data-panel="upg"]').tap();
@@ -364,7 +364,7 @@ test("correct PIN consumes a coupon once and persists before reconnection", asyn
     });
     await p.reload();
     assert.equal(await p.evaluate(() => state.coupons.veg), 4);
-  }));
+  }, { benefits: true }));
 test("region list scrolls vertically and keyboard selection keeps focus", async () =>
   game(fixture(), async (p) => {
     await p.locator("#openMap").tap();

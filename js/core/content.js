@@ -649,7 +649,7 @@ const Campaign = {
         document.querySelector(".dim.on:not(#modalSettings),.panel.on")) {
       showToast("열려 있는 입력·이야기·수익 창을 닫으면 난이도를 고를 수 있어요. 받을 수익은 그대로 남아요."); return false;
     }
-    if (!confirm(`${CAMPAIGN_MODES[mode].label}로 이어갈까요?\n진행과 지점·받을 수익·쿠폰은 이어가요. 앞으로의 지점 비용과 이야기·가족 목표가 달라져요.\n쿠폰은 지금과 같은 조건으로 모으고 사용할 수 있어요.`)) return false;
+    if (!confirm(`${CAMPAIGN_MODES[mode].label}로 이어갈까요?\n진행과 지점·받을 수익은 이어가요. 앞으로의 지점 비용과 이야기·가족 목표가 달라져요.`)) return false;
     const previous = structuredClone(state.campaign), dirty = _saveDirty, lastSeenAt = state.lastSeenAt;
     state.campaign = { ...state.campaign, mode, selectedAt: Date.now() };
     this.updateUnlocks();
@@ -660,7 +660,7 @@ const Campaign = {
       showToast("저장 실패. 기존 모드와 진행을 유지합니다."); return false;
     }
     updateUI(); renderMapUI(); this.render();
-    showToast(`${this.rules().label}로 이어가요. 진행과 쿠폰은 그대로예요.`);
+    showToast(`${this.rules().label}로 이어가요. 진행은 그대로예요.`);
     document.getElementById("campaignStatus")?.focus();
     return true;
   },

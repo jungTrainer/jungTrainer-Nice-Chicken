@@ -8,7 +8,14 @@ const { browserOptions } = require("../../scripts/browser-options.cjs");
 const { captureFailure, resultRoot } = require("./diagnostics.cjs");
 const NOW = Date.UTC(2026, 9, 12, 12),
   KEY = "niceChicken_idleServe_vFinal";
-function harness() {
+/* 실물 쿠폰은 2026-12-25에 종료했다(COUPON_POLICY.retired). 기본은 실제 배포 상태로 시험하고,
+   보존해 둔 쿠폰 장부 코드를 확인하는 시험만 benefits: true로 종료 전 설정을 켠다. */
+const enableBenefits = (source) => {
+  const on = source.replace("  retired: true,", "  retired: false,");
+  assert.notEqual(on, source, "COUPON_POLICY.retired 설정을 찾지 못했습니다.");
+  return on;
+};
+function harness({ benefits = false } = {}) {
   let browser,
     server,
     url,
@@ -153,6 +160,11 @@ function harness() {
     });
     page.on("pageerror", (err) => errors.push(err.message));
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
+    if (options.benefits ?? benefits) {
+      const root = path.resolve(__dirname, "../..");
+      await page.route(url + "/", (r) => r.fulfill({ contentType: "text/html", body: fs.readFileSync(path.join(root, "index.html"), "utf8").replace(/(core\/config\.js") integrity="[^"]+"/, "$1") }));
+      await page.route("**/js/core/config.js*", (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: enableBenefits(fs.readFileSync(path.join(root, "js/core/config.js"), "utf8")) }));
+    }
     try {
       await page.goto(url);
       await page.waitForFunction(
@@ -190,4 +202,4 @@ function harness() {
   }
   return { game, fixture };
 }
-module.exports = { harness, NOW, KEY };
+module.exports = { harness, NOW, KEY, enableBenefits };

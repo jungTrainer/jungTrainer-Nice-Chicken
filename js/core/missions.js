@@ -93,6 +93,11 @@ function repairMissionGoals() {
     }
 }
 
+// 실물 쿠폰 종료 뒤의 미션 보상: 기존 배달·온라인 수익 2배 버프를 늘린다. 게임 안에서만 쓰인다.
+function extendIncomeBuff(minutes) {
+  state.buffEndTime = Math.max(Date.now(), state.buffEndTime || 0) + minutes * 60000;
+}
+
 function startNewWeek({ resetCertificate = true } = {}) {
   if (!SessionOwner.canMutate()) return false;
   const m = state.missions;
@@ -217,7 +222,8 @@ function updateMissionsOnlineOnly() {
   ) {
     const committed = BenefitService.commit(() => {
       m.dailyCompletedToday = true;
-      if (m.dailyRewardPolicy === 2) CouponPolicy.dailyReward();
+      if (COUPON_POLICY.retired) extendIncomeBuff(CONFIG.dailyClearBuffMin);
+      else if (m.dailyRewardPolicy === 2) CouponPolicy.dailyReward();
       else {
         state.coupons.veg++;
         logBenefit({ type: "veg", source: "daily", note: "이행 전 일간 올클" });
@@ -235,15 +241,16 @@ function updateMissionsOnlineOnly() {
     BenefitService.commit(() => {
       m.weeklyCompletedAt ||= Date.now();
       if (m.weeklyRewardPolicy === 2) {
-        CouponPolicy.weeklyReward(m.weeklyCompletedAt);
+        if (COUPON_POLICY.retired) extendIncomeBuff(CONFIG.weeklyClearBuffMin);
+        else CouponPolicy.weeklyReward(m.weeklyCompletedAt);
         m.weeklyRewardPaid = true;
-      }
+      } else if (COUPON_POLICY.retired) extendIncomeBuff(CONFIG.weeklyClearBuffMin);
     });
   }
 }
 
 function generateWeeklyCertificate() {
-  if (!SessionOwner.canMutate()) return false;
+  if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
   ensureMissionReset();
   if (state.cert.issuedThisWeek) return renderWeeklyCertificate();
   if (!certStatusText().okIssue) return;
@@ -371,7 +378,7 @@ const RepeatMissions = {
   startChallenge() {
     if (!SessionOwner.canMutate()) return false;
     const m = state.missions, previous = m.visitChallenge;
-    if (previous && !previous.completedAt && !confirm("진행 중인 게임 도전을 새로 시작할까요? 쿠폰/서비스 방문은 바뀌지 않습니다.")) return false;
+    if (previous && !previous.completedAt && !confirm("진행 중인 게임 도전을 새로 시작할까요? 지금까지의 도전 기록은 새로 시작돼요.")) return false;
     const dirty = _saveDirty;
     m.visitChallenge = { id: crypto.randomUUID(), startedAt: Date.now(), serves: 0, completedAt: 0 };
     markStateChanged("visit-challenge");

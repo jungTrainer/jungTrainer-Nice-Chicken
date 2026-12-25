@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict'), path = require('node:path');
 const { test } = require('node:test');
 const { pwaHarness } = require('./helpers/pwa.cjs');
-const { scenario } = pwaHarness();
+const { scenario } = pwaHarness({ benefits: true });
 async function wait(p, fn) {
   const until=Date.now()+20000;
   while(Date.now()<until) { if(await p.evaluate(fn))return;await p.waitForTimeout(100); }
