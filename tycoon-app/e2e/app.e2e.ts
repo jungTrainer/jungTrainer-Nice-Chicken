@@ -253,6 +253,7 @@ test("할 일 창을 연 채 밤 12시가 지나면 어제 한 일로 오늘 보
   await game(p, (g) => { g.s.daily = { ...g.s.daily, taps: 500 }; g.showMissions(); const real = Date.now; Date.now = () => real() + 86_400_000; });
   await p.click(".line .btn.main");
   assert.match((await p.textContent(".toast"))!, /새 할 일이 시작/);
+  assert.ok(await p.evaluate(() => { const t = document.querySelector<HTMLElement>(".toast")!, r = t.getBoundingClientRect(); t.style.pointerEvents = "auto"; return t.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), "알림이 창 뒤에 가려지지 않는다");
   assert.equal(await p.textContent(".eggs b"), "0");
   await ctx.close();
 });

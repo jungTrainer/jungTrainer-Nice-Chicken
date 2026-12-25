@@ -50,7 +50,7 @@ export class Game {
   private saveWarned = false;
   private groupKey = "";
   private readonly battleBox = new BattleBox();
-  private counted = 0; private reached = 0; private shakeTimer = 0;
+  private counted = 0; private reached = 0; private shakeTimer = 0; private demoKind = 0;
 
   constructor(d: GameDeps) {
     this.d = d; this.s = d.state; this.hintTaps = d.state.taps;
@@ -718,10 +718,15 @@ export class Game {
       h("div", { class: "line" }, h("div", {}, h("h3", { text: "계정 지우기" })), h("button", { class: "btn danger", text: "지우기", onclick: () => { this.dialogs.close(); this.askDelete(); } })));
     if (this.d.demo) body.push(h("h3", { text: "체험판 도구" }), h("p", { class: "small", text: "뒤쪽 화면을 빨리 보기 위한 버튼이에요. 출시 앱에는 없어요." }),
       h("div", { class: "line" }, h("button", { class: "btn", text: "다음 지점으로", onclick: () => this.demoSkip() }), h("button", { class: "btn", text: "황금알 +300", onclick: () => { (this.d.wallet as LocalWallet).demoGrant({ eggs: 300 }, "demo:" + crypto.randomUUID()); this.d.sound.open(); this.refresh(true); } })),
-      h("div", { class: "line" }, h("button", { class: "btn", text: "단체 주문 부르기", onclick: () => { if (E.canUseItem(this.s, "group_flyer") !== "ok") { this.toast("메뉴가 2개는 있어야 해요.", "lock"); return; } this.dialogs.close(); this.s.groupAt = this.s.playMs; } }), h("button", { class: "btn", text: "황금닭 부르기", onclick: () => { this.dialogs.close(); this.s.comboAt = Date.now(); this.s.henAt = this.s.playMs; } })),
+      h("div", { class: "line" }, h("button", { class: "btn", text: "단체 주문 부르기", onclick: () => { this.dialogs.close(); this.demoGroup(); } }), h("button", { class: "btn", text: "황금닭 부르기", onclick: () => { this.dialogs.close(); this.s.comboAt = Date.now(); this.s.henAt = this.s.playMs; } })),
       h("div", { class: "line" }, h("button", { class: "btn", text: "피버 채우기", onclick: () => { this.dialogs.close(); this.s.feverGauge = F.fever.full - 1; } }), h("button", { class: "btn", text: "라이벌 부르기", onclick: () => { this.dialogs.close(); if (this.s.rivals < REGIONS.length) { this.s.stories = Math.max(this.s.stories, this.s.regions); this.s.rivals = Math.min(this.s.rivals, this.s.regions - 1); this.askRival(); } } })));
     body.push(h("div", { class: "line" }, h("button", { class: "btn danger", text: "처음부터 다시 하기", onclick: () => { this.dialogs.close(); this.askReset(); } })));
     this.dialogs.show({ title: "설정", body, actions: [{ text: "닫기" }] });
+  }
+  /** 누를 때마다 세 가지 단체 주문을 차례로 보여 준다. */
+  private demoGroup() {
+    const s = this.s; s.menus.yang ||= 1; s.guest = null; s.feverUntil = 0;
+    if (E.startGroup(s, Date.now(), (["normal", "memory", "speed"] as const)[this.demoKind++ % 3])) this.handle([{ type: "group_start" }]);
   }
   private demoSkip() {
     const s = this.s; this.dialogs.close();
