@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | 1 | `money.js` | 정수 원 표현·연산·비용·명시적 금액 migration | 연산은 독립적; migration 호출 시 상태/오프라인/dirty 정의 필요 |
 | 2–4 | `utils.js`, `audio.js`, `config.js` | 표시/날짜/입력 도우미, 오디오 런타임, 설정·정확한 레벨 앵커 | 금액 모듈, 브라우저 API; 설정은 데이터 생성만 실행 |
+| 4a | `usage.js` | 익명 이용 통계 전송과 기기 표시(`niceChicken_usage_v1`) | `USAGE_STATS`, 호출 시 CouponPolicy 날짜·원장 읽기 |
 | 5 | `content.js` | 지역/직원 콘텐츠·운영/메뉴 선택·정규화·명시적 저장/읽기·리포트 UI | 설정, 호출 시 상태/성장/정산/저장/DOM |
 | 6 | `state.js` | `defaultState`, `state`; 호환 schema와 moneyEncoding | 설정/금액 encoding |
 | 7 | `recovery.js` | 원문 후보 검사·복구 중단·저장 세대·진단 UI | state 이후; 호출 시 금액/저장/SessionOwner/boot |

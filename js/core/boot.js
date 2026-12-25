@@ -135,7 +135,10 @@ function init() {
   deferRecoveryWrites = true;
   try {
     const loaded = load();
-    if (!loaded && SaveRecovery.inspect().fresh) CouponPolicy.migrate(true);
+    if (!loaded && SaveRecovery.inspect().fresh) {
+      CouponPolicy.migrate(true);
+      state.campaign = { ...state.campaign, mode: EARLY_GAME.newGameMode, selectedAt: Date.now() };
+    }
     initAfterLoad(false, { readOnly: SaveRecovery.blocked });
   } finally {
     deferRecoveryWrites = false;
@@ -156,6 +159,7 @@ document.addEventListener("DOMContentLoaded", () => {
         state = defaultState();
         init();
         PwaRuntime.ready();
+        UsageStats.start();
       },
       () => {
         state = defaultState();

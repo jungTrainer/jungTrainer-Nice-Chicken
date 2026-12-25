@@ -83,6 +83,24 @@ const CONFIG = {
   CONFIG.maxLevel = 999;
 })();
 
+// GQ-1: 첫 지점(창녕) 초반 구간만 바꾼다. 다른 지점·4번째 메뉴 이후·기존 저장의 해금 기록은 그대로다.
+const EARLY_GAME = {
+  newGameMode: "easy", // 완전히 새로 시작한 저장에만 적용한다. 구 저장의 기본값(legacy)과 다르다.
+  regionId: "changnyeong",
+  menuUnlockCosts: [300000, 2000000], // 2번째·3번째 메뉴
+  maxOpenMenus: 3, // 메뉴가 이 수 이하인 동안만 손님을 빨리 채운다.
+  fillWaiting: 3, // 기다리는 손님이 이 수보다 적을 때만
+  arrivalMul: 2, // 등장 속도 배율
+};
+
+// 익명 이용 통계(Umami). websiteId가 비어 있으면 완전히 꺼진 상태다. 설정 방법: docs/usage-stats.md
+const USAGE_STATS = {
+  endpoint: "https://gateway.umami.is/api/send",
+  websiteId: "",
+  returnDays: 7,
+  events: { newCustomer: "신규 손님", returned: "7일 안 재방문", couponOpened: "쿠폰함 열기" },
+};
+
 const REGIONS = [
   {
     id: "changnyeong",

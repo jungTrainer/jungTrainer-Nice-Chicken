@@ -28,6 +28,7 @@ function openPanel(key) {
     const btn = navBtns.find((b) => b.dataset.panel === key);
     if (btn) btn.classList.add("active");
     renderPanel(key);
+    if (key === "shr") UsageStats.couponOpened();
   }
 }
 navBtns.forEach((btn) =>

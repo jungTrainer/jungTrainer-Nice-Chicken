@@ -13,6 +13,8 @@ function upgradeCost(id, level = state.upgrades[id] || 0) {
   const upgrade = UPGRADES.find(u => u.id === id);
   if (!upgrade || !Number.isSafeInteger(level) || level < 0) return null;
   const multiplier = getRegion()?.costMul || 1;
+  if (id === "menuUnlock" && getRegion().id === EARLY_GAME.regionId && level < EARLY_GAME.menuUnlockCosts.length)
+    return normalizeMoney(EARLY_GAME.menuUnlockCosts[level]);
   if (upgrade.costGrowth) return moneyGeometricCost(...upgrade.costGrowth, level, multiplier);
   return moneyScale(upgrade.costFn(level), multiplier);
 }

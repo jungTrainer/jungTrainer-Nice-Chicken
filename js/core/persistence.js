@@ -405,6 +405,7 @@ function resetGame() {
   const resetState = defaultState();
   resetState.couponLedger = structuredClone(state.couponLedger);
   resetState.couponLedger.welcomeEligible = false;
+  resetState.campaign = { ...resetState.campaign, mode: EARLY_GAME.newGameMode, selectedAt: Date.now() };
   if (!replaceGameState(resetState)) {
     showToast("저장 실패. 초기화하지 않았습니다.");
     return false;

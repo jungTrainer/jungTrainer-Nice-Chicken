@@ -1,0 +1,293 @@
+{
+ "root": "jungtrainer-nice-chicken",
+ "minutes": 30,
+ "players": {
+  "빠른 저축형": {
+   "read": 0,
+   "tap": 1.1,
+   "shop": 1,
+   "saver": true
+  },
+  "보통 저축형": {
+   "read": 10,
+   "tap": 2.5,
+   "shop": 5,
+   "saver": true
+  },
+  "보통 혼합형": {
+   "read": 10,
+   "tap": 2.5,
+   "shop": 15,
+   "saver": false
+  },
+  "느긋한 혼합형": {
+   "read": 20,
+   "tap": 5,
+   "shop": 30,
+   "saver": false
+  }
+ },
+ "results": {
+  "빠른 저축형": [
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 20.8
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 473,
+    "idleTaps": 1164,
+    "taps": 1637,
+    "money1": 298380,
+    "money3": 907455,
+    "money5": 1691055,
+    "money10": 3713895,
+    "avgWaitingFirst3Min": 0.18,
+    "level": 21,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 20.9
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 480,
+    "idleTaps": 1157,
+    "taps": 1637,
+    "money1": 243720,
+    "money3": 846945,
+    "money5": 1602990,
+    "money10": 3739800,
+    "avgWaitingFirst3Min": 0.2,
+    "level": 21,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 21.6
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 460,
+    "idleTaps": 1177,
+    "taps": 1637,
+    "money1": 242400,
+    "money3": 844065,
+    "money5": 1530420,
+    "money10": 3764595,
+    "avgWaitingFirst3Min": 0.2,
+    "level": 20,
+    "rep": 5
+   }
+  ],
+  "보통 저축형": [
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 20.7
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 475,
+    "idleTaps": 241,
+    "taps": 716,
+    "money1": 316560,
+    "money3": 910695,
+    "money5": 1695810,
+    "money10": 3714450,
+    "avgWaitingFirst3Min": 0.46,
+    "level": 21,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 20.5
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 475,
+    "idleTaps": 241,
+    "taps": 716,
+    "money1": 260580,
+    "money3": 839310,
+    "money5": 1597320,
+    "money10": 3734130,
+    "avgWaitingFirst3Min": 0.44,
+    "level": 21,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 21.5
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 456,
+    "idleTaps": 260,
+    "taps": 716,
+    "money1": 261900,
+    "money3": 907335,
+    "money5": 1643685,
+    "money10": 3902625,
+    "avgWaitingFirst3Min": 0.44,
+    "level": 20,
+    "rep": 5
+   }
+  ],
+  "보통 혼합형": [
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 10.2,
+     "3": 14.2,
+     "4": 16.7,
+     "5": 22.7,
+     "6": 28.4
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 222,
+    "idleTaps": 494,
+    "taps": 716,
+    "money1": 74560,
+    "money3": 165723,
+    "money5": 336682,
+    "money10": 7869681,
+    "avgWaitingFirst3Min": 0.33,
+    "level": 88,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 9.9,
+     "3": 14.2,
+     "4": 15.9,
+     "5": 20.7,
+     "6": 27.2
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 248,
+    "idleTaps": 468,
+    "taps": 716,
+    "money1": 130580,
+    "money3": 231844,
+    "money5": 537454,
+    "money10": 5279488,
+    "avgWaitingFirst3Min": 0.43,
+    "level": 90,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 10.9,
+     "3": 14.2,
+     "4": 17.7,
+     "5": 22.7,
+     "6": 28.9
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 237,
+    "idleTaps": 479,
+    "taps": 716,
+    "money1": 131900,
+    "money3": 131021,
+    "money5": 717296,
+    "money10": 5725683,
+    "avgWaitingFirst3Min": 0.34,
+    "level": 88,
+    "rep": 5
+   }
+  ],
+  "느긋한 혼합형": [
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 10.8,
+     "3": 15.3,
+     "4": 18.3,
+     "5": 21.8,
+     "6": 24.8
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 122,
+    "idleTaps": 234,
+    "taps": 356,
+    "money1": 137860,
+    "money3": 372115,
+    "money5": 1008118,
+    "money10": 6637799,
+    "avgWaitingFirst3Min": 4.69,
+    "level": 85,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 10.8,
+     "3": 15.3,
+     "4": 17.8,
+     "5": 20.8,
+     "6": 24.3,
+     "7": 29.3
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 144,
+    "idleTaps": 212,
+    "taps": 356,
+    "money1": 137860,
+    "money3": 372055,
+    "money5": 1049346,
+    "money10": 7765256,
+    "avgWaitingFirst3Min": 4.01,
+    "level": 88,
+    "rep": 5
+   },
+   {
+    "mode": "legacy",
+    "menus": {
+     "2": 10.3,
+     "3": 15.3,
+     "4": 18.3,
+     "5": 21.3,
+     "6": 24.8
+    },
+    "story": null,
+    "busan": null,
+    "exchange": null,
+    "servedByPlayer": 161,
+    "idleTaps": 195,
+    "taps": 356,
+    "money1": 137860,
+    "money3": 391795,
+    "money5": 1178461,
+    "money10": 8702063,
+    "avgWaitingFirst3Min": 4.01,
+    "level": 86,
+    "rep": 5
+   }
+  ]
+ }
+}

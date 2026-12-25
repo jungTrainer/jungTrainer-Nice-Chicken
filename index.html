@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>나이스치킨 타이쿤 (방치+서빙)</title>
-  <meta name="app-version" content="imp12-8fdde7d6e71320cc89d2" />
+  <meta name="app-version" content="imp12-6d5256ea64ad4b1bdb57" />
   <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#FF9F1C">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -242,7 +242,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       <p>손님을 누르고 주문과 같은 메뉴를 눌러요. 첫 손님은 자동으로 선택돼요.</p>
       <p>직원을 고용하면 자동 서빙을 도와줘요. 가족이 모은 수익은 설정에서 받을 수 있어요.</p>
       <h4>2. 설정 → 게임 난이도에서 골라요</h4>
-      <p><b>처음에는 기존 운영</b>으로 시작해요. 난이도는 설정에서 직접 선택할 수 있어요.</p>
+      <p><b>처음에는 이지</b>로 시작해요. 난이도는 설정에서 언제든 바꿀 수 있어요.</p>
       <ul>
         <li><b>기존 운영</b>: 오래 키우는 가게 · 가족 목표 100해</li>
         <li><b>이지</b>: 낮은 지점 비용과 이야기 목표로 가볍게 시작해요.</li>
@@ -302,6 +302,16 @@ document.addEventListener('DOMContentLoaded', ()=>{
           <p style="margin-top:5px;">효과음/BGM ON/OFF</p>
         </div>
         <button class="btn alt" id="toggleSound" style="min-width:86px;">ON</button>
+      </div>
+
+      <div id="usageStatsSetting" hidden>
+        <div class="card" style="margin:10px 0; align-items:center;">
+          <div class="info" style="flex:1;">
+            <h4 style="margin:0;">📊 이용 통계</h4>
+            <p style="margin-top:5px;">처음 왔는지, 다시 왔는지, 쿠폰함을 열었는지만 세요. 이름과 게임·쿠폰 내용은 보내지 않아요.</p>
+          </div>
+          <button class="btn alt" id="toggleUsageStats" type="button" aria-label="이용 통계 보내기" style="min-width:86px;">OFF</button>
+        </div>
       </div>
 
       <div class="row">
@@ -476,21 +486,22 @@ document.addEventListener('DOMContentLoaded', ()=>{
 <script src="./js/core/money.js" integrity="sha256-8l6tHA96EN28kfa3khY1So19NYExVZRDoAA1t8zuAOw=" crossorigin="anonymous"></script>
 <script src="./js/core/utils.js" integrity="sha256-rMb8jDUvlaPmk9VhbNRBrAuP4uAL90TbDOj4Yj9JlcU=" crossorigin="anonymous"></script>
 <script src="./js/core/audio.js" integrity="sha256-sHFMyhuEgs2lhttc2pyqwwqcgZ9XW0Xozmq7W5xIW24=" crossorigin="anonymous"></script>
-<script src="./js/core/config.js" integrity="sha256-/03MXGjFQ06+UIDdx6Eo+7aw+EgNYzKauvGwm/3L2sU=" crossorigin="anonymous"></script>
+<script src="./js/core/config.js" integrity="sha256-eSm/UOFXC+eGycU0j8Wd9DRh2UjUvH/kFl8hnKETPZ4=" crossorigin="anonymous"></script>
 <script src="./js/core/coupons.js" integrity="sha256-cbuZDCJrM8XwJwSMOrxJ02g5SWANmTtEYUbqtcX43MU=" crossorigin="anonymous"></script>
+<script src="./js/core/usage.js" integrity="sha256-RDyiG0IyV2jXCa6/nsIT0LJYrEPjh5gfDCEdg0xY9Fg=" crossorigin="anonymous"></script>
 <script src="./js/core/content.js" integrity="sha256-RtOuMEMPXH7GM0EwNzSvMsQxUt01nug0tm4Hn9GDN04=" crossorigin="anonymous"></script>
 <script src="./js/core/state.js" integrity="sha256-ijgZeI/+2ZLbUfHKCdGGFCMeOJ7Mv8SN+6Cavp6Cg8w=" crossorigin="anonymous"></script>
 <script src="./js/core/recovery.js" integrity="sha256-XokRlEXgEKE999TyybFK9LovTpmdjhlZ9XSLF6MB6+c=" crossorigin="anonymous"></script>
 <script src="./js/core/session.js" integrity="sha256-hH0O/RUOvRMnCOFV/+EKsj2BwsQbrdTpdcxkZjmL3Q4=" crossorigin="anonymous"></script>
-<script src="./js/core/persistence.js" integrity="sha256-qsEd72a0TdRyR/S7/7s7xw89oxp2MWWZ8p0ZjoOw9sw=" crossorigin="anonymous"></script>
+<script src="./js/core/persistence.js" integrity="sha256-NTHJTqLhi4yrYnXwih8shg1zosIpZoE6IFRshNPQi4k=" crossorigin="anonymous"></script>
 <script src="./js/core/growth.js" integrity="sha256-T+/aJT4DE/6rji99OI11n3/u7fIVBK49R6ssgsZK6RE=" crossorigin="anonymous"></script>
 <script src="./js/core/research.js" integrity="sha256-hZm8YgGc0JcOgwAOYzWkYwxYhJRlGTmMxYkf0KINf80=" crossorigin="anonymous"></script>
 <script src="./js/core/offline.js" integrity="sha256-1UXckpVuU/s8Zbg1dWLlGRw43iRxmFXHVW8BFDwI4bA=" crossorigin="anonymous"></script>
 <script src="./js/core/missions.js" integrity="sha256-Hv4cVaZufiLA+w+MCOYUQD/5AAIuyki+DbE10UWKbow=" crossorigin="anonymous"></script>
-<script src="./js/core/economy.js" integrity="sha256-y9ejDQJtoqq3t7h5zBYQrjYo0zbwHv+Q7bt3Krad1us=" crossorigin="anonymous"></script>
+<script src="./js/core/economy.js" integrity="sha256-AMOjUVf9Z+7h87ixBlVM1tVw4/4Q3pff75q4By2kPf0=" crossorigin="anonymous"></script>
 <script src="./js/core/ending.js" integrity="sha256-eK16di03+jUqGcYTsBAJkFfaeCFAGHCG6IGtge9tEtA=" crossorigin="anonymous"></script>
 <script src="./js/core/branches.js" integrity="sha256-m2PWDQRv4d2ec4DaAbgeekKh6XWsSpIQe2/IV1Lpa3Y=" crossorigin="anonymous"></script>
-<script src="./js/core/services.js" integrity="sha256-MQJhvf7umieaRc2IBiAIhzCfgq9HG3qJc5Y5uADiNkw=" crossorigin="anonymous"></script>
+<script src="./js/core/services.js" integrity="sha256-lIjTHTo+DCq0FIifLp1UtEKDTIOxwzHaQ3TVAcx55Hg=" crossorigin="anonymous"></script>
 <script src="./js/render/signboard.js" integrity="sha256-vb+RtgyN37oMPhLXOtlGX7dE8VoWvUQiygZlXffFhyA=" crossorigin="anonymous"></script>
 <script src="./js/render/shop.js" integrity="sha256-AQlamImucaPELi6tZZZkQt+h/V4WynCoryig/c/F+Zg=" crossorigin="anonymous"></script>
 <script src="./js/render/background.js" integrity="sha256-hR3H6sCLhfMYHlEK9vhFbnhv7FJboayslhe8ZC0PI/Q=" crossorigin="anonymous"></script>
@@ -500,8 +511,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 <script src="./js/ui/coupons.js" integrity="sha256-rRsTaVToaKlCZarsOgTDsXJkP05+OK2TU/nceId40V8=" crossorigin="anonymous"></script>
 <script src="./js/ui/panels.js" integrity="sha256-Fq+WPs+oPDorZrD4fNjaTEvkh+3cSKjirnaZbY7spRY=" crossorigin="anonymous"></script>
 <script src="./js/ui/hud.js" integrity="sha256-r70coh6mG0BxgIqqLuvzgej3rs5EOs1zK8cnlDq6kkk=" crossorigin="anonymous"></script>
-<script src="./js/input/dom-refs.js" integrity="sha256-JU/FL3JSmnrqOk8JnvfGscCBPkz3H3ZNk/XJ+hCcCMM=" crossorigin="anonymous"></script>
-<script src="./js/input/panels.js" integrity="sha256-fXf8iYX3sxvw+aXFuqHU8sc5r7HpHCFZP/MliBGsN1I=" crossorigin="anonymous"></script>
+<script src="./js/input/dom-refs.js" integrity="sha256-7/1o45eQeYSI21dgoBFecW5oo4S99lo7qasJecIrhps=" crossorigin="anonymous"></script>
+<script src="./js/input/panels.js" integrity="sha256-4AgATO0sV6/nq7QiWXNMpoWQll06YxXBF0OFroVTjEs=" crossorigin="anonymous"></script>
 <script src="./js/input/menu.js" integrity="sha256-deAWqCIL7Pql92Ju8XBc1JBCwU8THqrWsfcYjR01EjM=" crossorigin="anonymous"></script>
 <script src="./js/input/canvas.js" integrity="sha256-trWjEv/SPvfB+y/s3Mo6gNG7Zxrg9NL/TuYseAuZUVA=" crossorigin="anonymous"></script>
 <script src="./js/main.js" integrity="sha256-7PNEygP0hysbHe1yr3adVfmrCTTVCLRNEgkSbWtQPO4=" crossorigin="anonymous"></script>
@@ -510,7 +521,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
 <script src="./js/scene/events.js" integrity="sha256-J2sXEk0fAHX8sfuQ+9972sil/gqrtCFYYnzp8Pe7D+g=" crossorigin="anonymous"></script>
 <script src="./js/core/ui.js" integrity="sha256-tGiXuEWrK1tXiBA2zx1XqAZ0i4qd9OSz5RgPH4JHsx4=" crossorigin="anonymous"></script>
 <script src="./js/core/pwa.js" integrity="sha256-qKu8kykvV3d2nyo3721MSRssjuM8vjxupb15cn4Lsac=" crossorigin="anonymous"></script>
-<script src="./js/core/boot.js" integrity="sha256-NCsAj6CTCn3NoiFmfvAy6/ebhSrtHea6qZ5N3/0YI5U=" crossorigin="anonymous"></script>
+<script src="./js/core/boot.js" integrity="sha256-e/Sl2Zu8IjAofnH5i4zfnFA1pUEJb65w/vAgqN5BDvo=" crossorigin="anonymous"></script>
 
 <!-- [NEW] Management Report Modal -->
 <div class="dim" id="modalStats">

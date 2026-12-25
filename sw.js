@@ -1,11 +1,11 @@
 /* IMP-12: generated release block; update with npm run pwa:build. */
 // BEGIN PWA RELEASE
 const RELEASE = {
-  "version": "imp12-8fdde7d6e71320cc89d2",
+  "version": "imp12-6d5256ea64ad4b1bdb57",
   "required": [
     {
       "path": "index.html",
-      "hash": "8bbc8bce25b658a0d8679e8be5f641fdcf7042e3f169a1c994929e58a6197451",
+      "hash": "48634732018f7cd8877fdcb5f6a3c11d33836230d23ab9b1dc4b20f14156575c",
       "mime": "text/html"
     },
     {
@@ -25,12 +25,17 @@ const RELEASE = {
     },
     {
       "path": "js/core/config.js",
-      "hash": "ff4dcc5c68c5434ebe5080ddc7a128fbb6b0f8480d63329abaf1b09bfdcbdac5",
+      "hash": "7929bf50e1570be786c9c5348fc59df43461d948d4bc7fe4165f219ca1133d9e",
       "mime": "javascript"
     },
     {
       "path": "js/core/coupons.js",
       "hash": "71bb990c226b33c5f027048c3abc49d3683949600d993b446146eab5c5f8dcc5",
+      "mime": "javascript"
+    },
+    {
+      "path": "js/core/usage.js",
+      "hash": "443ca21b42325768d709aebf9ec213d0b258ac43e387981f0c211d834c58f458",
       "mime": "javascript"
     },
     {
@@ -55,7 +60,7 @@ const RELEASE = {
     },
     {
       "path": "js/core/persistence.js",
-      "hash": "aac11def66b44dd47247f4bbffbb3bc70f3da31a76316599f29d198e83b0f6cc",
+      "hash": "3531c94ea2e18b8cab6275f08a1f2c860d73a2c22966813a20546c84d3d08b89",
       "mime": "javascript"
     },
     {
@@ -80,7 +85,7 @@ const RELEASE = {
     },
     {
       "path": "js/core/economy.js",
-      "hash": "cbd7a30d026da2aab7b7b879cc1610ae3628d336f01eff90edbb772ab69dd6eb",
+      "hash": "00c3a35157fd67eee1f3b8b106554cd6d570e3fe10de97dfef9ab8072da43dfd",
       "mime": "javascript"
     },
     {
@@ -95,7 +100,7 @@ const RELEASE = {
     },
     {
       "path": "js/core/services.js",
-      "hash": "310261bdfeee9a279a45cd8806200887309f82af471b7a89739639b800e2364c",
+      "hash": "9488d31d3a3e0c2ab414889f2e9d54b442834c83b1c331da4374d501cc79e478",
       "mime": "javascript"
     },
     {
@@ -145,12 +150,12 @@ const RELEASE = {
     },
     {
       "path": "js/input/dom-refs.js",
-      "hash": "254fc52f72529a7aea3a4f099ef7c6b1c0813e4cf71f764d93f5c9fa109c08c3",
+      "hash": "effd68e39790798488db5760a0115e716e68a384bdf65a3ba9ab0979c22b869b",
       "mime": "javascript"
     },
     {
       "path": "js/input/panels.js",
-      "hash": "7d77fc8985f7b31bf0f9a5c5baa1d4f2c739afb1e91c21593ff3258811ac3752",
+      "hash": "e008004ced2c57afe7abb42259734ca68590965d3a6315c1174385ae85538c4b",
       "mime": "javascript"
     },
     {
@@ -195,7 +200,7 @@ const RELEASE = {
     },
     {
       "path": "js/core/boot.js",
-      "hash": "342b008fa0930a7dcda221667ef032ebf79b852aed1de6baa99e4ddffd182395",
+      "hash": "7bf4a5d99bbc2230287e71f98b8cdf9c5035a541096fae70fef020a8de410efa",
       "mime": "javascript"
     },
     {

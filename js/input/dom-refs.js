@@ -171,7 +171,7 @@ function initDOMRefs() {
   }
   if (resetAllBtn) {
     resetAllBtn.addEventListener("click", () => {
-      if (confirm("게임 진행과 기존 무기한 쿠폰을 초기화할까요? 새 정책의 날짜형 쿠폰·스탬프·발급/사용 한도는 보존합니다.")) {
+      if (confirm("게임 진행과 기존 무기한 쿠폰을 초기화할까요? 새 정책의 날짜형 쿠폰·스탬프·발급/사용 한도는 보존합니다. 난이도는 이지로 시작합니다.")) {
         resetGame();
       }
     });
@@ -197,6 +197,7 @@ function initDOMRefs() {
       CouponPolicy.presentation.mount(true);
       if (modalCoupons) modalCoupons.classList.add("on");
       renderCoupons();
+      UsageStats.couponOpened();
     });
   }
 

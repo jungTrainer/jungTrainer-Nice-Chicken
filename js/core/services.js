@@ -90,10 +90,16 @@ function spawnVisualRider(vehicle, isIdle = false) {
     idle: !!isIdle,
   });
 }
+// 화면에 손님을 세우는 속도만 바꾼다. computeRates()의 주문량(교환가·오프라인·경영 보고 기준)은 건드리지 않는다.
+function earlyArrivalMul() {
+  if (getRegion().id !== EARLY_GAME.regionId || getOpenMenuCount() > EARLY_GAME.maxOpenMenus) return 1;
+  const waiting = state.customers.filter(c => c.state !== "leaving").length;
+  return waiting < EARLY_GAME.fillWaiting ? EARLY_GAME.arrivalMul : 1;
+}
 function spawnLoop(dt) {
   if (!SessionOwner.canMutate()) return false;
   const rates = computeRates();
-  const ordersPerSec = rates.ordersPerMin / 60;
+  const ordersPerSec = (rates.ordersPerMin * earlyArrivalMul()) / 60;
   state._spawnAcc += ordersPerSec * dt;
   markStateChanged("customer-progress", false);
   while (state._spawnAcc >= 1) {

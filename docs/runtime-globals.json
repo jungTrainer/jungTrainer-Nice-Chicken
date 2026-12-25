@@ -1,5 +1,5 @@
 {
-  "source": "UX-SPLIT-4 (2026-12-15); classic script load order in index.html; top-level declarations only",
+  "source": "GQ-1 (2026-12-25); classic script load order in index.html; top-level declarations only",
   "modules": [
     {
       "file": "js/core/money.js",
@@ -89,7 +89,9 @@
         "VEHICLES",
         "EVENTS",
         "CAMPAIGN_MODES",
-        "REGION_ENDINGS"
+        "REGION_ENDINGS",
+        "EARLY_GAME",
+        "USAGE_STATS"
       ]
     },
     {
@@ -97,6 +99,13 @@
       "functions": [],
       "bindings": [
         "CouponPolicy"
+      ]
+    },
+    {
+      "file": "js/core/usage.js",
+      "functions": [],
+      "bindings": [
+        "UsageStats"
       ]
     },
     {
@@ -324,7 +333,8 @@
         "spawnLoop",
         "autoServe",
         "updateDelivery",
-        "updateOnlineAuto"
+        "updateOnlineAuto",
+        "earlyArrivalMul"
       ],
       "bindings": [
         "deliveryTimer",
