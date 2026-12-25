@@ -1,0 +1,5 @@
+{
+  "name": "@nice/client", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "prototype": "vite build --mode prototype" },
+  "dependencies": { "@nice/shared": "*" }
+}

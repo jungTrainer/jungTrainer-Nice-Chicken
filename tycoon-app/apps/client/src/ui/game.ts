@@ -1,0 +1,642 @@
+// 화면과 조작. 규칙은 core/engine.ts, 황금알은 platform/wallet.ts가 맡고 여기서는 보여 주고 전달만 한다.
+import { DAILY_REWARDS, ITEMS, PRODUCTS, kstDay, type ApiErrorCode, type DailyId, type ItemId, type Product, type ShopItem } from "@nice/shared";
+import { BALANCE as B, ENDING, MENUS, REGIONS, RESEARCH, RESEARCH_MAX, STAFF, STAFF_PERK_LEVEL, STAFF_STORY_LEVEL, STAFF_TRIPLE_LEVEL, storyReward, type MenuId, type StaffId } from "../core/content.ts";
+import * as E from "../core/engine.ts";
+import { fmtWon, ratio, type Won } from "../core/money.ts";
+import { newState, serialize, type GameState } from "../core/state.ts";
+import type { Sound } from "../platform/audio.ts";
+import { LocalWallet, UseQueue, totalEggs, type WalletPort } from "../platform/wallet.ts";
+import type { StoragePort } from "../platform/storage.ts";
+import type { Api } from "../platform/api.ts";
+import type { CloudSave } from "../platform/cloud.ts";
+import { Scene } from "../render/scene.ts";
+import { icon, type Sprite } from "../render/sprites.ts";
+import { Dialogs } from "./dialogs.ts";
+import { fmtTime, h, setClass, setDisabled, setText, setWidth } from "./dom.ts";
+
+type Tab = "menu" | "family" | "research" | "region" | "shop";
+const TABS: [Tab, string, Sprite][] = [["menu", "메뉴판", "book"], ["family", "가족", "family"], ["research", "연구", "flask"], ["region", "지점", "map"], ["shop", "상점", "bag"]];
+const ERRORS: Partial<Record<ApiErrorCode | "offline", string>> = {
+  offline: "인터넷 연결을 확인하고 다시 눌러 주세요.", not_enough_eggs: "황금알이 모자라요.", already_owned: "이미 가지고 있어요.",
+  not_in_inventory: "가진 아이템이 없어요.", rate_limited: "조금 뒤에 다시 눌러 주세요.", unauthorized: "다른 폰으로 옮긴 계정이에요. 앱을 다시 시작해 주세요.",
+};
+const DAILY_TEXT: Record<DailyId, [string, Sprite]> = { taps: ["치킨 튀기기", "pot"], upgrades: ["레벨 올리기", "arrow"], group: ["단체 주문 성공", "family"] };
+const pct = (permille: number) => `${permille / 10}%`;
+
+export interface GameDeps {
+  state: GameState; root: HTMLElement; scene: (canvas: HTMLCanvasElement) => Scene; storage: StoragePort; save: (data: string) => boolean;
+  wallet: WalletPort; sound: Sound; api: Api | null; cloud: CloudSave | null; demo: boolean; parse: (text: string) => GameState | null;
+}
+interface Row { el: HTMLElement; update(now: number): void }
+
+export class Game {
+  s: GameState;
+  private readonly d: GameDeps;
+  private readonly dialogs: Dialogs;
+  private readonly uses: UseQueue;
+  private readonly sceneArt: Scene;
+  private tab: Tab = "menu";
+  private amount = 1;
+  private rows: Row[] = [];
+  private listKey = "";
+  private lastFrame = 0; private lastUi = 0; private lastDraw = 0; private lastSave = 0; private lastPush = 0;
+  private running = false;
+  private hintTaps: number;
+  private toastTimer = 0; private sayTimer = 0;
+  private readonly el!: ReturnType<Game["build"]>;
+  private floatAt = 0;
+  private saveWarned = false;
+  private groupKey = "";
+
+  constructor(d: GameDeps) {
+    this.d = d; this.s = d.state; this.hintTaps = d.state.taps;
+    this.el = this.build();
+    this.dialogs = new Dialogs(d.root);
+    this.sceneArt = d.scene(this.el.canvas);
+    this.sceneArt.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    d.sound.enabled = this.s.sound;
+    this.uses = new UseQueue(d.storage, d.wallet, (id, key) => {
+      const r = E.applyItem(this.s, id, key, Date.now());
+      this.save(); this.handle(r.events);
+      if (r.won > 0n) this.float(`+${fmtWon(r.won)}`, 0.5, 0.55, true);
+    });
+  }
+
+  /* ---------- 뼈대 ---------- */
+  private build() {
+    const canvas = h("canvas", { "aria-hidden": "true" });
+    const tap = h("button", { class: "tap", label: "화면을 눌러 치킨 튀기기" });
+    const sign = h("div", { class: "sign", text: "나이스 치킨" }), floats = h("div", { class: "floats" });
+    const stage = h("div", { class: "stage" }, canvas, sign);
+    const regionPic = h("span"), regionName = h("b", { class: "name jua" }), regionBar = h("i");
+    const region = h("button", { class: "plate region", onclick: () => this.go("region") }, regionPic, h("span", {}, regionName, h("span", { class: "bar" }, regionBar)));
+    const missionDot = h("span", { class: "dot", text: "!", hidden: true });
+    const missions = h("button", { class: "plate tool", label: "오늘의 할 일", onclick: () => this.showMissions() }, icon("cal", 2), missionDot);
+    const settings = h("button", { class: "plate tool", label: "설정", onclick: () => this.showSettings() }, icon("gear", 2));
+    const money = h("b", { class: "num" }), rate = h("small"), eggs = h("b", { class: "num" });
+    const eggBtn = h("button", { class: "plate eggs", onclick: () => this.go("shop") }, icon("egg", 2), eggs);
+    const hud = h("header", { class: "hud" }, h("div", {}, region, missions, settings), h("div", {}, h("div", { class: "plate money" }, icon("coin", 2), money, rate), eggBtn));
+    const rushText = h("span"), jackText = h("span");
+    const rush = h("button", { class: "skill", onclick: () => this.rush() }, icon("fire", 2), rushText);
+    const jack = h("button", { class: "skill", onclick: () => this.jackpot() }, icon("bolt", 2), jackText);
+    const skills = h("div", { class: "skills" }, rush, jack);
+    const comboNum = h("b"), comboMul = h("span"), combo = h("div", { class: "combo jua", hidden: true }, comboNum, comboMul);
+    const chipText = h("span"), chip = h("div", { class: "chip", hidden: true }, icon("i_golden_spatula", 1), chipText);
+    const hint = h("div", { class: "hint jua", text: "화면을 눌러 튀겨요!" });
+    const groupBox = h("section", { class: "group", hidden: true, "aria-live": "polite" });
+    const scene = h("main", { class: "scene" }, stage, tap, hud, skills, combo, chip, hint, groupBox, floats);
+    const goalText = h("p"), goalBar = h("i"), goalBarBox = h("span", { class: "bar" }, goalBar), amount = h("div", { class: "amount", role: "group", "aria-label": "한 번에 살 개수" });
+    for (const [n, t] of [[1, "1개"], [10, "10개"], [0, "최대"]] as const)
+      amount.append(h("button", { class: "jua", text: t, "aria-pressed": String(n === this.amount), onclick: (e) => { this.amount = n; for (const b of amount.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); this.refresh(true); } }));
+    const goal = h("div", { class: "goal" }, goalText, goalBarBox, amount), list = h("div", { class: "list" });
+    const panel = h("section", { class: "panel" }, goal, list);
+    const nav = h("nav", { role: "tablist" }), dots = {} as Record<Tab, HTMLElement>, tabs = {} as Record<Tab, HTMLButtonElement>;
+    for (const [id, name, pic] of TABS) {
+      dots[id] = h("span", { class: "dot", hidden: true });
+      nav.append((tabs[id] = h("button", { role: "tab", "aria-selected": String(id === this.tab), onclick: () => this.go(id) }, icon(pic, 2), name, dots[id])));
+    }
+    this.d.root.append(scene, panel, nav);
+    // 손가락마다 한 번씩 센다. 키보드로는 눌렀다 뗄 때마다 한 번.
+    tap.addEventListener("pointerdown", (e) => { if (e.button === 0) this.tapAt(e.clientX, e.clientY); });
+    tap.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { const b = tap.getBoundingClientRect(); this.tapAt(b.left + b.width / 2, b.top + b.height * 0.6); } });
+    tap.addEventListener("contextmenu", (e) => e.preventDefault());
+    return { canvas, tap, stage, sign, floats, regionPic, regionName, regionBar, region, missionDot, money, rate, eggs, eggBtn, rush, rushText, jack, jackText, combo, comboNum, comboMul, chip, chipText, hint, groupBox, scene, goal, goalText, goalBar, goalBarBox, amount, list, dots, tabs };
+  }
+
+  /* ---------- 시간 ---------- */
+  start() {
+    this.applyLook(); this.refresh(true);
+    this.resume();
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.pause() : this.resume()));
+    addEventListener("pagehide", () => this.pause());
+    void this.uses.resume().then(() => this.refresh(true));
+    void this.d.wallet.refresh().then(() => this.refresh(true));
+    void this.syncCheck();
+    if (this.s.taps === 0 && this.s.legacy === 0) this.showStory(0, "arrival");
+  }
+  pause() { if (!this.running) return; this.running = false; this.save(); this.d.sound.pause(); void this.push(); }
+  resume() {
+    if (this.running) return;
+    const now = Date.now(), away = now - this.s.lastSeen, off = E.offline(this.s, now);
+    if (off) {
+      E.claimOffline(this.s, off, now); // 창을 닫지 않고 앱을 꺼도 받은 돈은 남도록 먼저 넣는다.
+      this.save();
+      this.dialogs.show({ title: "어서 와요, 사장님", body: [h("p", { class: "center", text: `쉬는 ${fmtTime(off.ms)} 동안 가족이 벌었어요.` }), h("p", { class: "big num", text: fmtWon(off.won) }), h("p", { class: "small center", text: off.capped ? "쉬는 동안 버는 돈은 8시간까지 모여요." : "보유금에 넣어 두었어요." })], actions: [{ text: "좋아요", kind: "main" }] });
+      this.sceneArt.cheer(performance.now(), 2500);
+    } else if (away > 0) for (let left = Math.min(away, B.offlineMinMs); left > 0; left -= 1000) this.handle(E.tick(this.s, Math.min(1000, left), now).events);
+    this.running = true; this.lastFrame = performance.now(); this.lastSave = this.lastFrame;
+    requestAnimationFrame((t) => this.frame(t));
+  }
+  private frame(t: number) {
+    if (!this.running) return;
+    requestAnimationFrame((n) => this.frame(n));
+    const now = Date.now(), gap = Math.max(0, t - this.lastFrame);
+    this.lastFrame = t;
+    if (gap >= B.offlineMinMs) { this.running = false; this.resume(); return; } // 기기가 잠들었다 깬 경우
+    for (let left = Math.max(gap, 0.001); left > 0; left -= 1000) {
+      const r = E.tick(this.s, Math.min(1000, left), now);
+      if (r.rushTaps) { this.sceneArt.fry(t); if (Math.random() < 0.35) this.float(`+${fmtWon(r.rushWon / BigInt(r.rushTaps))}`, 0.5 + Math.random() * 0.3, 0.66); }
+      this.handle(r.events);
+    }
+    if (t - this.lastDraw >= 30) {
+      this.lastDraw = t;
+      this.sceneArt.draw(t, { region: this.s.regions - 1, staff: this.s.staff, outfit: this.s.equip.outfit, fryerLook: this.s.fryer >= 25 ? 2 : this.s.fryer >= 10 ? 1 : 0, rush: now < this.s.rushUntil, gold: now < this.s.spatulaUntil || this.s.jackpotArmed });
+      setText(this.el.money, fmtWon(this.s.money));
+    }
+    if (t - this.lastUi >= 200) { this.lastUi = t; this.refresh(); }
+    if (t - this.lastSave >= 5000) { this.lastSave = t; this.save(); }
+    if (t - this.lastPush >= 60_000) { this.lastPush = t; void this.push(); }
+  }
+  private save() {
+    this.s.lastSeen = Date.now();
+    if (!this.d.save(serialize(this.s)) && !this.saveWarned) { this.saveWarned = true; this.toast("이 브라우저는 저장이 막혀 있어요. 창을 닫으면 진행이 사라져요.", "lock"); }
+  }
+
+  /* ---------- 누르기 ---------- */
+  private tapAt(x: number, y: number) {
+    this.d.sound.unlock();
+    if (this.s.group) return; // 단체 주문 중에는 메뉴를 눌러 판다
+    const r = E.tap(this.s, Date.now()), t = performance.now();
+    if (!r) return;
+    const b = this.el.floats.getBoundingClientRect();
+    this.float(`+${fmtWon(r.won)}`, (x - b.left) / b.width, (y - b.top) / b.height, r.jackpot);
+    this.sceneArt.fry(t, r.jackpot);
+    if (r.jackpot) { this.d.sound.big(); this.sceneArt.cheer(t, 2000); navigator.vibrate?.(60); } else { this.d.sound.tap(r.combo); }
+    if (r.tierUp) { this.sceneArt.cheer(t); this.d.sound.milestone(); }
+    this.updateCombo();
+    if (this.s.taps === 1 || this.s.taps - this.hintTaps === 4) this.refresh();
+  }
+  private float(text: string, x: number, y: number, big = false) {
+    let e = this.el.floats.children[this.floatAt] as HTMLElement | undefined;
+    if (!e) this.el.floats.append((e = h("span", { class: "float", "aria-hidden": "true" })));
+    this.floatAt = (this.floatAt + 1) % 16;
+    e.textContent = text;
+    e.className = "float" + (big ? " big" : "");
+    e.style.left = `${Math.min(0.8, Math.max(0.2, x + (Math.random() - 0.5) * 0.2)) * 100}%`; e.style.top = `${y * 100}%`;
+    void e.offsetWidth; // 같은 글자를 다시 띄우려면 움직임을 처음부터 돌린다
+    e.classList.add("go");
+  }
+  private updateCombo() {
+    const c = this.s.combo, on = c >= 5 && !this.s.group;
+    this.el.combo.hidden = !on;
+    if (!on) return;
+    setText(this.el.comboNum, `${c} 콤보`);
+    const p = E.comboPermille(c), next = B.comboTiers.find(([at]) => at > c);
+    setText(this.el.comboMul, p > 1000 ? `수익 ${p / 1000}배` : next ? `${next[0]}부터 ${next[1] / 1000}배` : "");
+  }
+  private rush() {
+    this.d.sound.unlock();
+    if (!E.rushOpen(this.s)) return;
+    if (E.startRush(this.s, Date.now())) { this.d.sound.big(); this.toast("주문 폭주! 30초 동안 저절로 튀겨요.", "fire"); } else this.toast(`${fmtTime((Date.now() < this.s.rushUntil ? this.s.rushUntil : this.s.rushReadyAt) - Date.now())} ${Date.now() < this.s.rushUntil ? "남았어요." : "뒤에 다시 쓸 수 있어요."}`, "fire");
+    this.refresh();
+  }
+  private jackpot() {
+    this.d.sound.unlock();
+    if (E.armJackpot(this.s, Date.now())) { this.d.sound.open(); this.toast("다음 한 번이 100배예요!", "bolt"); } else this.toast(this.s.jackpotArmed ? "화면을 누르면 100배로 팔아요." : `${fmtTime(this.s.jackpotReadyAt - Date.now())} 뒤에 다시 쓸 수 있어요.`, "bolt");
+    this.refresh();
+  }
+
+  /* ---------- 일어난 일 ---------- */
+  private handle(events: E.GameEvent[]) {
+    const t = performance.now(), snd = this.d.sound;
+    for (const e of events) switch (e.type) {
+      case "menu_open": { snd.open(); this.sceneArt.cheer(t, 1800); const m = MENUS.find((x) => x.id === e.id)!; this.toast(`${m.name}을(를) 메뉴판에 올렸어요!`.replace("을(를)", josa(m.name)), `m_${e.id}`);
+        if (e.id === "soy_hot") setTimeout(() => this.toast("'주문 폭주'와 '연구'가 열렸어요.", "fire"), 2600); break; }
+      case "staff_join": snd.open(); this.sceneArt.staffHop(e.id, t); this.say(e.id); break;
+      case "staff_story": { snd.milestone(); const p = STAFF.find((x) => x.id === e.id)!; this.dialogs.show({ title: `${p.name}의 이야기`, body: [h("div", { class: "pics" }, icon(`s_${e.id}`, 3)), h("p", { text: p.story }), h("p", { class: "small", text: `${STAFF_PERK_LEVEL}레벨이 되면 특기가 열려요: ${p.perk}` })], actions: [{ text: "읽었어요", kind: "main" }] }); break; }
+      case "staff_perk": { snd.big(); const p = STAFF.find((x) => x.id === e.id)!; this.toast(`${p.name} 특기: ${p.perk}`, "star"); break; }
+      case "milestone": snd.milestone(); this.sceneArt.cheer(t); break;
+      case "research_done": { snd.open(); const r = RESEARCH.find((x) => x.id === e.id)!; this.toast(`${r.name} 연구를 마쳤어요. ${r.desc} ${r.unit}`, "flask"); this.refresh(true); break; }
+      case "group_start": snd.group(); this.el.stage.querySelector(".say")?.remove(); navigator.vibrate?.([40, 60, 40]); this.refresh(true); break;
+      case "group_end":
+        if (e.cleared) { snd.big(); this.sceneArt.cheer(t, 2200); this.float(`+${fmtWon(e.reward)}`, 0.5, 0.6, true); this.toast(e.perfect ? "완벽해요! 마무리 보상 2배" : "단체 주문을 다 팔았어요!", "star"); }
+        else this.toast("단체 손님이 돌아갔어요. 곧 또 와요.", "family");
+        this.refresh(true); break;
+      case "story_done": snd.big(); this.showStory(e.region, "growth"); break;
+    }
+  }
+  private say(id: StaffId, line?: string) {
+    const p = STAFF.find((x) => x.id === id)!, [x, y] = Scene.spot(id);
+    this.el.stage.querySelector(".say")?.remove();
+    const e = h("div", { class: `say ${x > 0.7 ? "r" : x < 0.3 ? "l" : ""}`, text: line ?? p.lines[Math.floor(Math.random() * p.lines.length)]! });
+    e.style.left = `${x * 100}%`; e.style.top = `calc(${y * 100}% - 8px)`;
+    this.el.stage.append(e);
+    this.sceneArt.staffHop(id, performance.now());
+    clearTimeout(this.sayTimer); this.sayTimer = window.setTimeout(() => e.remove(), 2600);
+  }
+  private toast(text: string, pic: Sprite) {
+    this.d.root.querySelector(".toast")?.remove();
+    const e = h("div", { class: "toast", role: "status" }, icon(pic, pic.startsWith("m_") ? 2 : 1.5), h("span", { text }));
+    this.d.root.append(e);
+    clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => e.remove(), 2800);
+  }
+
+  /* ---------- 새로 그리기 ---------- */
+  private go(tab: Tab) { this.tab = tab; for (const [id] of TABS) this.el.tabs[id].setAttribute("aria-selected", String(id === tab)); this.el.list.scrollTop = 0; this.refresh(true); }
+  private refresh(force = false) {
+    const s = this.s, now = Date.now(), r = REGIONS[s.regions - 1]!, el = this.el;
+    if (el.region.dataset["r"] !== r.id) { el.region.dataset["r"] = r.id; el.regionPic.replaceChildren(icon(`r_${r.id}`, 1.4)); el.scene.dataset["region"] = String(s.regions - 1); }
+    setText(el.regionName, r.name + (s.legacy ? ` ${s.legacy + 1}회차` : ""));
+    setWidth(el.regionBar, s.stories >= s.regions ? 1 : ratio(s.regionEarned, r.goal));
+    el.region.setAttribute("aria-label", `${r.name}, 지점 보기`);
+    const auto = E.autoPerSec(s);
+    setText(el.rate, auto > 0n ? `초당 ${fmtWon(auto)}` : "");
+    const eggs = fmtWon(BigInt(totalEggs(this.d.wallet.view)), "");
+    setText(el.eggs, eggs); el.eggBtn.setAttribute("aria-label", `황금알 ${eggs}개, 상점 열기`);
+    el.missionDot.hidden = !this.claimable().length;
+    this.updateCombo();
+    const skill = (b: HTMLButtonElement, t: HTMLElement, name: string, open: boolean, on: number, ready: number) => {
+      b.hidden = !open || !!s.group;
+      setClass(b, "on", on > now); setClass(b, "wait", on <= now && ready > now);
+      setText(t, on > now ? (on === Infinity ? "누르기!" : fmtTime(on - now)) : ready > now ? shortTime(ready - now) : name);
+      b.setAttribute("aria-label", name);
+    };
+    skill(el.rush, el.rushText, "주문폭주", E.rushOpen(s), s.rushUntil, s.rushReadyAt);
+    skill(el.jack, el.jackText, "대박주문", E.jackpotOpen(s), s.jackpotArmed ? Infinity : 0, s.jackpotReadyAt);
+    el.chip.hidden = s.spatulaUntil <= now || !!s.group;
+    if (!el.chip.hidden) setText(el.chipText, `3배 ${fmtTime(s.spatulaUntil - now)}`);
+    el.hint.hidden = s.taps - this.hintTaps >= 5 || s.taps > 30 || !!s.group;
+    this.updateGroup(now);
+    this.updateGoal();
+    const key = this.keyOf();
+    if (force || key !== this.listKey) { this.listKey = key; this.buildList(); }
+    for (const row of this.rows) row.update(now);
+    const buyable = (ts: E.BuyTarget[]) => ts.filter((t) => { if (!E.unlocked(s, t)) return false; const q = E.quote(s, t, 1); return q.count > 0 && q.cost <= s.money; }).length;
+    const dot = (t: Tab, n: number) => { el.dots[t].hidden = !n; setText(el.dots[t], String(n)); };
+    dot("menu", buyable([{ kind: "fryer" }, ...MENUS.map((m) => ({ kind: "menu", id: m.id }) as const)]));
+    dot("family", buyable(STAFF.map((m) => ({ kind: "staff", id: m.id }) as const)));
+    dot("research", E.researchOpen(s) && !s.researching && RESEARCH.some((x) => s.research[x.id] < RESEARCH_MAX) ? 1 : 0);
+    dot("region", E.regionReady(s) || E.canInherit(s) ? 1 : 0);
+  }
+  /** 목록의 구성이 바뀌었는지 알아보는 열쇠. 숫자만 바뀌면 줄을 다시 만들지 않는다. */
+  private keyOf() {
+    const s = this.s;
+    if (s.group) return "group" + s.group.endsAt + E.groupChoices(s).join();
+    if (this.tab === "menu") return "menu" + s.regions + MENUS.map((m) => +!!s.menus[m.id]).join("");
+    if (this.tab === "family") return "family" + s.regions + +!!s.menus.yang + STAFF.map((m) => +!!s.staff[m.id]).join("");
+    if (this.tab === "research") return "research" + +E.researchOpen(s) + (s.researching?.id ?? "");
+    if (this.tab === "region") return "region" + s.regions + "/" + s.stories;
+    return "shop" + JSON.stringify(this.d.wallet.view.inventory) + s.equip.outfit + s.equip.sign;
+  }
+  private updateGoal() {
+    const s = this.s, el = this.el;
+    if (s.group) { el.goal.hidden = false; el.amount.hidden = true; el.goalBarBox.hidden = true; setText(el.goalText, "주문과 같은 메뉴를 차례대로 눌러요."); return; }
+    el.amount.hidden = !(this.tab === "menu" || this.tab === "family");
+    el.goalBarBox.hidden = false;
+    let text: string, p: number;
+    const nextMenu = MENUS.find((m) => !s.menus[m.id] && m.region < s.regions), nextStaff = STAFF.find((m) => !s.staff[m.id] && m.region < s.regions && s.menus.yang > 0), next = E.nextRegion(s);
+    const options = [nextMenu && { cost: E.menuCost(nextMenu.id, 0), text: `${nextMenu.name} 열기` }, nextStaff && { cost: E.staffCost(nextStaff.id, 0), text: `${nextStaff.name} 부르기` }].filter((x) => !!x).sort((a, b) => (a.cost < b.cost ? -1 : 1));
+    const story = REGIONS[s.stories];
+    if (options[0] && !(story && s.stories < s.regions && s.regionEarned * 2n > story.goal)) { text = `다음 목표\n${options[0].text}`; p = ratio(s.money, options[0].cost); }
+    else if (s.stories < s.regions && story) { text = `${story.name} 이야기까지\n${fmtWon(story.goal > s.regionEarned ? story.goal - s.regionEarned : 0n)} 더 벌기`; p = ratio(s.regionEarned, story.goal); }
+    else if (next) { text = `다음 목표\n${next.name} 열기`; p = ratio(s.money, next.cost); }
+    else { text = "모든 이야기를 마쳤어요.\n지점에서 가게를 물려줄 수 있어요."; p = 1; }
+    setText(el.goalText, text); setWidth(el.goalBar, p);
+  }
+  private updateGroup(now: number) {
+    const g = this.s.group, box = this.el.groupBox;
+    box.hidden = !g;
+    if (!g) { this.groupKey = ""; return; }
+    const key = `${g.step}|${g.wants.join()}`;
+    if (key !== this.groupKey) {
+      this.groupKey = key;
+      box.replaceChildren(h("header", {}, h("h3", { text: "단체 주문!" }), h("div", { class: "crowd" }, icon("c_0", 1.4), icon("c_1", 1.4), icon("c_2", 1.4), icon("c_3", 1.4))),
+        h("div", { class: "wants" }, ...g.wants.map((w, i) => { const e = h("div", { class: `want ${i < g.step ? "done" : i === g.step ? "now" : ""}`, role: "img", label: `${MENUS.find((m) => m.id === w)!.name}${i < g.step ? " 완료" : i === g.step ? " 지금 차례" : ""}` }, icon(i < g.step ? "check" : `m_${w}`, 2)); return e; })),
+        h("span", { class: "bar" }, h("i")));
+    }
+    setWidth(box.querySelector(".bar>i")!, (g.endsAt - now) / B.group.timeMs);
+  }
+
+  /* ---------- 목록 ---------- */
+  private buildList() {
+    const list = this.el.list;
+    this.rows = [];
+    list.classList.toggle("serves-on", !!this.s.group);
+    if (this.s.group) {
+      const box = h("div", { class: "serves" });
+      for (const id of E.groupChoices(this.s)) {
+        const b = h("button", { class: "serve" }, icon(`m_${id}`, E.groupChoices(this.s).length > 3 ? 3 : 4), MENUS.find((m) => m.id === id)!.name);
+        b.addEventListener("pointerdown", (e) => { if (e.button === 0) this.serve(id, b); });
+        b.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); this.serve(id, b); } });
+        box.append(b);
+      }
+      list.replaceChildren(box);
+      return;
+    }
+    const kids = this.tab === "menu" ? this.menuRows() : this.tab === "family" ? this.familyRows() : this.tab === "research" ? this.researchRows() : this.tab === "region" ? this.regionRows() : this.shopRows();
+    const top = list.scrollTop;
+    list.replaceChildren(...kids);
+    list.scrollTop = top;
+  }
+  private serve(id: MenuId, b: HTMLElement) {
+    this.d.sound.unlock();
+    const r = E.serveGroup(this.s, id, Date.now());
+    if (!r) return;
+    if (r.correct) { this.d.sound.right(); this.sceneArt.fry(performance.now()); this.float(`+${fmtWon(r.won)}`, 0.5, 0.84); }
+    else { this.d.sound.wrong(); navigator.vibrate?.(80); b.classList.add("bad"); setTimeout(() => b.classList.remove("bad"), 220); }
+    if (r.end) this.handle([r.end]); else this.updateGroup(Date.now());
+  }
+  /** 사기 버튼이 달린 줄. 누르고 있으면 이어서 산다. */
+  private buyRow(t: E.BuyTarget, pic: HTMLElement, name: string, info: (lv: number) => string): HTMLElement {
+    const lvText = h("small"), desc = h("p"), bar = h("i"), barBox = h("span", { class: "bar" }, bar), small = h("small"), cost = h("span"), btn = h("button", { class: "buy" }, small, cost);
+    const el = h("article", { class: "row" }, h("div", { class: "pic" }, pic), h("div", { class: "txt" }, h("h3", {}, name, " ", lvText), desc, barBox), btn);
+    const buy = () => {
+      this.d.sound.unlock();
+      const ev = E.buy(this.s, t, this.amount);
+      if (!ev) { const q = E.quote(this.s, t, this.amount); if (q.count) this.toast(`${fmtWon(q.cost - this.s.money)} 더 필요해요.`, "coin"); return false; }
+      if (!ev.length) this.d.sound.buy();
+      this.handle(ev); this.refresh();
+      return true;
+    };
+    let timer = 0;
+    const stop = () => { clearTimeout(timer); timer = 0; };
+    btn.addEventListener("pointerdown", (e) => { if (e.button) return; const again = (ms: number) => { timer = window.setTimeout(() => { held = true; if (btn.isConnected && buy()) again(90); else stop(); }, ms); }; again(420); });
+    let held = false;
+    for (const n of ["pointerup", "pointercancel", "pointerleave"] as const) btn.addEventListener(n, stop);
+    btn.addEventListener("click", () => { if (held) { held = false; return; } buy(); });
+    btn.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.rows.push({ el, update: () => {
+      const lv = E.levelOf(this.s, t), q = E.quote(this.s, t, this.amount), max = lv >= B.maxLevel, can = !max && q.cost <= this.s.money;
+      setText(lvText, lv ? `Lv.${lv}` : ""); setText(desc, info(lv));
+      const next = E.nextMilestone(lv), prev = [...B.milestones].reverse().find((m) => m <= lv) ?? 0;
+      barBox.hidden = t.kind === "fryer" || !lv || next === null;
+      if (next) setWidth(bar, (lv - prev) / (next - prev));
+      setText(small, max ? "" : lv ? `+${q.count}레벨` : t.kind === "staff" ? "부르기" : "열기"); setText(cost, max ? "최고" : fmtWon(q.cost));
+      setClass(btn, "done", max); setDisabled(btn, !can);
+      btn.setAttribute("aria-label", max ? `${name} 최고 레벨` : `${name} ${small.textContent} ${fmtWon(q.cost)}`);
+    } });
+    return el;
+  }
+  private lockedRow(pic: Sprite, name: string, why: string) {
+    return h("article", { class: "row locked" }, h("div", { class: "pic" }, icon(pic, pic.startsWith("s_") ? 1.6 : 2)), h("div", { class: "txt" }, h("h3", { text: name }), h("p", { text: why })), icon("lock", 2));
+  }
+  private menuRows() {
+    const s = this.s, out: HTMLElement[] = [this.buyRow({ kind: "fryer" }, icon("pot", 2.4), "튀김기", (lv) => `한 번에 ${lv}조각\n누르면 ${fmtWon(E.tapValue(this.s, Date.now()))}`)];
+    let lock = false;
+    for (const m of MENUS) {
+      const t = { kind: "menu", id: m.id } as const;
+      if (E.unlocked(s, t)) out.push(this.buyRow(t, icon(`m_${m.id}`, 2.4), m.name, (lv) => {
+        if (!lv) return `새 메뉴\n한 조각 ${fmtWon(m.piece)}`;
+        const next = E.nextMilestone(lv); return `한 조각 ${fmtWon(E.menuPiece(m.id, lv))}${next ? `\nLv.${next}에 2배` : ""}`;
+      }));
+      else if (!lock) { lock = true; out.push(this.lockedRow(`m_${m.id}`, m.name, m.region >= s.regions ? `${REGIONS[m.region]!.name}을(를) 열면 나와요`.replace("을(를)", josa(REGIONS[m.region]!.name)) : "앞 메뉴를 먼저 열어요")); }
+    }
+    return out;
+  }
+  private familyRows() {
+    const s = this.s, out: HTMLElement[] = [];
+    let lock = false;
+    for (const p of STAFF) {
+      const t = { kind: "staff", id: p.id } as const;
+      if (E.unlocked(s, t)) {
+        const pic = h("button", { label: `${p.name}에게 말 걸기`, onclick: () => { if (this.s.staff[p.id]) this.say(p.id); } }, icon(`s_${p.id}`, p.id === "ato" ? 2 : 1.7));
+        out.push(this.buyRow(t, pic, p.name, (lv) => {
+          if (!lv) return `${p.role}\n손을 떼도 돈이 벌려요`;
+          const all = STAFF.reduce((a, x) => a + E.staffRate(x.id, this.s.staff[x.id]), 0n), mine: Won = (E.autoPerSec(this.s) * E.staffRate(p.id, lv)) / all;
+          const next = lv < STAFF_STORY_LEVEL ? `Lv.${STAFF_STORY_LEVEL}에 이야기` : lv < STAFF_PERK_LEVEL ? `Lv.${STAFF_PERK_LEVEL} ${p.perk}` : lv < STAFF_TRIPLE_LEVEL ? `Lv.${STAFF_TRIPLE_LEVEL}에 3배` : E.nextMilestone(lv) ? `Lv.${E.nextMilestone(lv)}에 2배` : "";
+          return `초당 ${fmtWon(mine)}${next ? `\n${next}` : ""}`;
+        }));
+      } else if (!lock) { lock = true; out.push(this.lockedRow(`s_${p.id}`, p.name, !s.menus.yang ? "양념치킨을 열면 부를 수 있어요" : p.region >= s.regions ? `${REGIONS[p.region]!.name}을(를) 열면 와요`.replace("을(를)", josa(REGIONS[p.region]!.name)) : "앞 가족을 먼저 불러요")); }
+    }
+    return out;
+  }
+  private researchRows() {
+    const s = this.s;
+    if (!E.researchOpen(s)) return [this.lockedRow("flask", "연구실", "간장매운맛을 열면 연구를 시작할 수 있어요")];
+    return RESEARCH.map((r) => {
+      const lvText = h("small"), desc = h("p"), bar = h("i"), barBox = h("span", { class: "bar" }, bar), a = h("small"), b = h("span"), btn = h("button", { class: "buy green" }, a, b);
+      btn.addEventListener("click", () => {
+        this.d.sound.unlock();
+        if (this.s.researching?.id === r.id) return this.askNote();
+        if (E.startResearch(this.s, r.id, Date.now())) { this.d.sound.buy(); this.refresh(true); }
+        else if (this.s.researching) this.toast("한 번에 하나씩 연구해요.", "flask");
+      });
+      const el = h("article", { class: "row" }, h("div", { class: "pic" }, icon("flask", 2.4)), h("div", { class: "txt" }, h("h3", {}, r.name, " ", lvText), desc, barBox), btn);
+      this.rows.push({ el, update: (now) => {
+        const lv = this.s.research[r.id], q = this.s.researching, mine = q?.id === r.id, total = E.researchMs(r.id, lv), max = lv >= RESEARCH_MAX;
+        setText(lvText, `Lv.${lv}`); setText(desc, `${r.desc} +${pct(lv * r.per)}${max ? "" : `\n다음 단계 ${r.unit}`}`);
+        barBox.hidden = !mine; if (mine) setWidth(bar, 1 - (q.endsAt - now) / total);
+        setText(a, max ? "" : mine ? "남은 시간" : "연구 시작"); setText(b, max ? "최고" : mine ? shortTime(q.endsAt - now) : shortTime(total));
+        setClass(btn, "done", max); setClass(btn, "green", !max && !q); setDisabled(btn, max || (!!q && !mine));
+      } });
+      return el;
+    });
+  }
+  private regionRows() {
+    const s = this.s, out: HTMLElement[] = [];
+    if (E.canInherit(s)) out.push(h("article", { class: "row" }, h("div", { class: "pic" }, icon("s_grandson", 1.7)), h("div", { class: "txt" }, h("h3", { text: "손주에게 가게 물려주기" }), h("p", { text: "창녕부터 다시, 버는 돈은 3배로 키워요." })), h("button", { class: "buy green", onclick: () => this.showEnding() }, "물려주기")));
+    REGIONS.forEach((r, i) => {
+      const open = i < s.regions, done = i < s.stories, desc = h("p"), bar = h("i"), barBox = h("span", { class: "bar" }, bar);
+      const el = h("article", { class: `row ${open || i === s.regions ? "" : "locked"}` }, h("div", { class: "pic" }, icon(`r_${r.id}`, 1.9)), h("div", { class: "txt" }, h("h3", { text: r.name }), desc, barBox));
+      if (open) {
+        barBox.hidden = done;
+        if (done) { setText(desc, `“${r.title}”`); el.append(h("button", { class: "buy done", text: "이야기", onclick: () => this.showStory(i, "growth", true) })); }
+        else this.rows.push({ el, update: () => { setText(desc, `이야기까지 ${fmtWon(this.s.regionEarned)} / ${fmtWon(r.goal)}`); setWidth(bar, ratio(this.s.regionEarned, r.goal)); } });
+      } else if (i === s.regions) {
+        barBox.hidden = true;
+        const cost = h("span", { text: fmtWon(r.cost) }), btn = h("button", { class: "buy" }, h("small", { text: "지점 열기" }), cost);
+        btn.addEventListener("click", () => {
+          this.d.sound.unlock();
+          if (E.openRegion(this.s)) { this.d.sound.big(); this.save(); this.refresh(true); this.showStory(this.s.regions - 1, "arrival"); }
+          else this.toast(this.s.stories < this.s.regions ? `${REGIONS[this.s.stories]!.name} 이야기를 먼저 마쳐요.` : `${fmtWon(r.cost - this.s.money)} 더 필요해요.`, "map");
+        });
+        el.append(btn);
+        this.rows.push({ el, update: () => { setDisabled(btn, !E.regionReady(this.s)); setText(desc, this.s.stories < this.s.regions ? `${REGIONS[this.s.stories]!.name} 이야기를 마치면 열 수 있어요` : `열면 버는 돈 전부 ${r.permille / 1000}배`); } });
+      } else { barBox.hidden = true; setText(desc, "앞 지점을 먼저 열어요"); el.append(icon("lock", 2)); }
+      out.push(el);
+    });
+    return out;
+  }
+
+  /* ---------- 상점 ---------- */
+  private shopRows() {
+    const inv = this.d.wallet.view.inventory, out: HTMLElement[] = [];
+    const pic = (it: ShopItem) => (it.kind === "outfit" ? cropRooster(it.id) : icon(`i_${it.id}` as Sprite, it.kind === "sign" ? 1.9 : 2.3));
+    const row = (it: ShopItem & { id: ItemId }) => {
+      const qty = inv[it.id] ?? 0, slot = it.kind === "outfit" ? "outfit" : "sign", worn = it.kind !== "consumable" && this.s.equip[slot] === it.id;
+      let btn: HTMLElement;
+      if (it.kind === "consumable" && qty) btn = h("button", { class: "buy green", onclick: () => void this.useItem(it) }, h("small", { text: `${qty}개 있음` }), "쓰기");
+      else if (it.kind !== "consumable" && qty) btn = h("button", { class: `buy ${worn ? "done" : "green"}`, "aria-pressed": String(worn), onclick: () => { this.s.equip[slot] = worn ? "" : it.id; this.d.sound.buy(); this.applyLook(); this.save(); this.refresh(true); } }, worn ? (slot === "outfit" ? "벗기" : "내리기") : slot === "outfit" ? "입기" : "달기");
+      else if (it.eggs === null) btn = h("div", { class: "buy done" }, h("small", { text: it.how!.includes("행사") ? "매장 행사" : "매장 한정" }));
+      else btn = h("button", { class: "buy", label: `${it.name} 황금알 ${it.eggs}개로 사기`, onclick: () => this.askBuy(it) }, h("span", { class: "eggcost" }, icon("egg", 1), ` ${it.eggs}`));
+      return h("article", { class: "row" }, h("div", { class: "pic" }, pic(it)), h("div", { class: "txt" }, h("h3", { text: it.name }), h("p", { text: it.eggs === null && !qty ? it.how! : it.desc })), btn);
+    };
+    const all = ITEMS as readonly (ShopItem & { id: ItemId })[];
+    out.push(h("h3", { class: "head", text: "아이템" }), ...all.filter((i) => i.kind === "consumable").map(row));
+    out.push(h("h3", { class: "head", text: "닭 사장님 옷" }), ...all.filter((i) => i.kind === "outfit").map(row));
+    out.push(h("h3", { class: "head", text: "간판" }), ...all.filter((i) => i.kind === "sign").map(row));
+    if (this.d.demo) {
+      out.push(h("h3", { class: "head", text: "매장 선물 미리 보기" }), h("article", { class: "row" }, h("div", { class: "pic" }, icon("gift", 2.4)), h("div", { class: "txt" }, h("h3", { text: "단골 선물 상자" }), h("p", { text: "매장 손님이 코드를 넣으면 이렇게 도착해요." })), h("button", { class: "buy green", text: "열어 보기", onclick: () => this.demoGift() })));
+      out.push(h("h3", { class: "head", text: "출시 앱에서 팔 상품 (가안)" }), ...(PRODUCTS as readonly Product[]).filter((p) => !p.hidden).map((p) => h("article", { class: "row" }, h("div", { class: "pic" }, icon("egg", 2.6)), h("div", { class: "txt" }, h("h3", { text: p.name }), h("p", { text: p.id === "starter_pack" ? "황금알 100개와 황금 뒤집개 2개, 한 번만" : `황금알 ${p.grant.eggs!.toLocaleString("ko-KR")}개` })), h("div", { class: "buy done" }, `${p.krw.toLocaleString("ko-KR")}원`))));
+      out.push(h("p", { class: "note", text: "체험판이라 결제는 되지 않아요." }));
+    }
+    out.push(h("p", { class: "note", text: "황금알과 아이템은 게임 안에서만 써요. 음식, 할인, 현금으로 바꿀 수 없어요." }));
+    return out;
+  }
+  private askBuy(it: ShopItem) {
+    this.d.sound.unlock();
+    const have = totalEggs(this.d.wallet.view), short = it.eggs! - have;
+    if (short > 0) { this.toast(`황금알 ${short}개가 더 필요해요.`, "egg"); return; }
+    const key = crypto.randomUUID(); // 연결이 끊겨 다시 눌러도 같은 번호라 두 번 빠지지 않는다
+    this.dialogs.show({ title: it.name, body: [h("p", { class: "center", text: it.desc }), h("p", { class: "center", text: `황금알 ${it.eggs}개를 써요. 사고 나면 ${have - it.eggs!}개가 남아요.` })], actions: [{ text: "그만두기" }, { text: "사기", kind: "main", run: async () => {
+      const r = await this.d.wallet.buy(it.id, key);
+      if (!r.ok) { this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "egg"); return r.error !== "offline"; }
+      this.d.sound.open();
+      if (it.kind !== "consumable") { this.s.equip[it.kind] = it.id; this.applyLook(); this.save(); this.sceneArt.cheer(performance.now(), 2000); }
+      this.toast(it.kind === "consumable" ? `${it.name}${josa(it.name)} 샀어요. '쓰기'를 누르면 바로 써요.` : `${it.name}${josa(it.name)} 샀어요!`, "egg");
+      this.refresh(true); return true;
+    } }] });
+  }
+  private async useItem(it: ShopItem) {
+    this.d.sound.unlock();
+    const why = E.canUseItem(this.s, it.id);
+    if (why !== "ok") { this.toast({ no_auto: "가족을 먼저 불러야 쓸 수 있어요.", no_research: "연구를 시작한 뒤에 쓸 수 있어요.", group_busy: this.s.group ? "지금 단체 주문 중이에요." : "메뉴가 2개는 있어야 해요.", unknown: "아직 쓸 수 없어요." }[why], "lock"); return; }
+    const r = await this.uses.use(it.id);
+    if (!r.ok) this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "egg");
+    else if (it.id === "golden_spatula") { this.d.sound.big(); this.toast("30분 동안 누를 때 버는 돈이 3배예요.", "i_golden_spatula"); }
+    else if (it.id === "time_fridge") this.d.sound.big();
+    this.refresh(true);
+  }
+  private askNote() {
+    const note = ITEMS.find((i) => i.id === "secret_note")!, qty = this.d.wallet.view.inventory.secret_note ?? 0;
+    if (!qty) { this.askBuyNote(note); return; }
+    this.dialogs.show({ title: "비법 노트", body: [h("p", { text: `지금 연구를 바로 끝낼까요? 노트가 ${qty}개 있어요.` })], actions: [{ text: "기다리기" }, { text: "바로 끝내기", kind: "main", run: () => this.useItem(note) }] });
+  }
+  private askBuyNote(note: ShopItem) { this.toast(`비법 노트(황금알 ${note.eggs}개)가 있으면 바로 끝낼 수 있어요.`, "i_secret_note"); }
+  private applyLook() { this.el.sign.dataset["sign"] = this.s.equip.sign; }
+  private demoGift() {
+    const w = this.d.wallet; if (!(w instanceof LocalWallet)) return;
+    this.d.sound.unlock();
+    const first = !w.view.inventory.outfit_gyeseong;
+    w.demoGrant({ eggs: 50, items: { golden_spatula: 1, ...(first ? { outfit_gyeseong: 1 } : {}) } }, "demo-gift:" + crypto.randomUUID());
+    this.d.sound.big(); this.sceneArt.cheer(performance.now(), 3000);
+    if (first) { this.s.equip.outfit = "outfit_gyeseong"; this.save(); }
+    this.dialogs.show({ title: "단골 선물 상자가 왔어요", body: [h("div", { class: "pics" }, icon("rooster_gyeseong_happy", 2.4), icon("gift", 3)), h("p", { class: "center", text: `황금알 50개와 황금 뒤집개 1개${first ? ", 그리고 매장에서만 받는 계성면 본점 앞치마" : ""}` }), h("p", { class: "center", text: "나이스치킨을 찾아 주셔서 고마워요!" })], actions: [{ text: "고마워요", kind: "main" }] });
+    this.refresh(true);
+  }
+
+  /* ---------- 할 일 ---------- */
+  private claimed(ref: string) { return (this.d.storage.get("claimed") ?? "").split(",").includes(ref); }
+  private markClaimed(ref: string) { const day = kstDay(Date.now()); this.d.storage.set("claimed", [...(this.d.storage.get("claimed") ?? "").split(",").filter((r) => r.startsWith("once:") || r.includes(day)), ref].filter(Boolean).join(",")); }
+  private dailyRef = (id: DailyId) => `daily:${kstDay(Date.now())}:${id}` as const;
+  private claimable() { return (Object.keys(DAILY_REWARDS) as DailyId[]).filter((id) => this.s.daily[id] >= B.daily[id] && !this.claimed(this.dailyRef(id))); }
+  private showMissions() {
+    this.d.sound.unlock();
+    const lines = (Object.keys(DAILY_REWARDS) as DailyId[]).map((id) => {
+      const [name, pic] = DAILY_TEXT[id], now = E.dailyProgress(this.s, id), need = B.daily[id], done = now >= need;
+      const btn = h("button", { class: `btn ${done ? "main" : ""}`, text: this.claimed(this.dailyRef(id)) ? "받음" : `알 ${DAILY_REWARDS[id]}개` });
+      setDisabled(btn, !done || this.claimed(this.dailyRef(id)));
+      btn.addEventListener("click", async () => {
+        const ref = this.dailyRef(id);
+        if (!done || this.claimed(ref) || btn.dataset["busy"]) return;
+        btn.dataset["busy"] = "1";
+        const r = await this.d.wallet.claim(ref);
+        delete btn.dataset["busy"];
+        if (r.ok || r.error === "already_claimed") { this.markClaimed(ref); setText(btn, "받음"); setDisabled(btn, true); btn.classList.remove("main"); if (r.ok) this.d.sound.open(); this.refresh(true); }
+        else this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "egg");
+      });
+      const bar = h("i"); setWidth(bar, now / need);
+      return h("div", { class: "line" }, h("span", {}, icon(pic, 2)), h("div", {}, h("h3", { text: name }), h("p", { class: "small", text: `${now.toLocaleString("ko-KR")} / ${need.toLocaleString("ko-KR")}` }), h("span", { class: "bar" }, bar)), btn);
+    });
+    this.dialogs.show({ title: "오늘의 할 일", body: [...lines, h("p", { class: "small", text: "매일 밤 12시(한국 시간)에 새로 시작해요." })], actions: [{ text: "닫기" }] });
+  }
+
+  /* ---------- 이야기 ---------- */
+  private showStory(i: number, part: "arrival" | "growth", again = false) {
+    const r = REGIONS[i]!, ref = `once:${storyReward(i)}`, give = part === "growth" && !again;
+    const egg = h("p", { class: "center" });
+    if (give && !this.claimed(ref)) void this.d.wallet.claim(ref).then((x) => { if (x.ok || x.error === "already_claimed") this.markClaimed(ref); if (x.ok) { egg.append(icon("egg", 2), ` 황금알 ${x.eggs}개를 받았어요.`); this.refresh(true); } });
+    const next = REGIONS[i + 1];
+    this.dialogs.show({ title: part === "growth" ? r.title : i ? `${r.name}에 문을 열었어요` : "나이스치킨 타이쿤", firm: !again,
+      body: [h("div", { class: "pics" }, icon("granny", 2.6), icon(`r_${r.id}`, 3), icon("rooster_happy", 1.8)), h("p", { text: part === "growth" && again ? `${r.arrival}\n\n${r.growth}` : r[part] }), egg,
+        ...(give ? [h("p", { class: "small", text: next ? `이제 '지점'에서 ${next.name}${josa(next.name)} 열 수 있어요.` : "이제 '지점'에서 손주에게 가게를 물려줄 수 있어요." })] : [])],
+      actions: [{ text: part === "arrival" && !i ? "장사 시작" : "좋아요", kind: "main", run: () => { if (give) this.go("region"); } }] });
+  }
+  private showEnding(step = 0) {
+    const e = ENDING[step]!, last = step === ENDING.length - 1;
+    const pics = h("div", { class: "pics" }, icon("granny", 3), step >= 2 ? icon("grown", 3) : icon("s_grandson", 3), ...(last ? [icon("heart", 3)] : []));
+    if (last) pics.replaceChildren(icon("granny", 3), icon("heart", 3), icon("grown", 3));
+    this.dialogs.show({ title: e.who || "나이스치킨", firm: true, class: "ending-d", body: [pics, h("p", { class: "center", text: e.text }), ...(last ? [h("p", { class: "small center", text: "돈·메뉴·가족·지점은 처음으로 돌아가고 버는 돈이 3배가 돼요. 황금알, 꾸미기, 연구는 그대로 남아요." })] : [])],
+      actions: last ? [{ text: "나중에" }, { text: "물려주기", kind: "main", run: () => {
+        const n = E.handDown(this.s, Date.now()); if (!n) return;
+        this.s = n; this.hintTaps = n.taps; this.save(); this.applyLook(); this.go("menu"); this.d.sound.big();
+        void this.d.wallet.claim("once:ending").then((r) => { if (r.ok) this.toast(`황금알 ${r.eggs}개를 받았어요.`, "egg"); this.refresh(true); });
+      } }] : [{ text: "그만 보기" }, { text: "다음", kind: "main", run: () => this.showEnding(step + 1) }] });
+  }
+
+  /* ---------- 설정 ---------- */
+  private showSettings() {
+    this.d.sound.unlock();
+    const s = this.s, sound = h("button", { class: "btn", text: s.sound ? "켜짐" : "꺼짐", "aria-pressed": String(s.sound), onclick: () => { s.sound = !s.sound; this.d.sound.enabled = s.sound; this.d.sound.unlock(); this.d.sound.buy(); setText(sound, s.sound ? "켜짐" : "꺼짐"); sound.setAttribute("aria-pressed", String(s.sound)); this.save(); } });
+    const body: HTMLElement[] = [h("div", { class: "line" }, h("div", {}, h("h3", { text: "소리" })), sound),
+      h("p", { class: "small", text: `누른 횟수 ${s.taps.toLocaleString("ko-KR")}번 · 최고 콤보 ${s.bestCombo.toLocaleString("ko-KR")}\n단체 주문 ${s.groupsDone.toLocaleString("ko-KR")}번 · 지금까지 번 돈 ${fmtWon(s.earnedAll)}` })];
+    if (this.d.api) body.push(
+      h("div", { class: "line" }, h("div", {}, h("h3", { text: "폰 바꾸기" }), h("p", { class: "small", text: "새 폰에 넣을 번호를 만들어요." })), h("button", { class: "btn", text: "번호 만들기", onclick: () => void this.makeCode() })),
+      h("div", { class: "line" }, h("div", {}, h("h3", { text: "옛 폰에서 가져오기" })), h("button", { class: "btn", text: "번호 넣기", onclick: () => { this.dialogs.close(); this.enterCode(); } })),
+      h("div", { class: "line" }, h("div", {}, h("h3", { text: "계정 지우기" })), h("button", { class: "btn danger", text: "지우기", onclick: () => { this.dialogs.close(); this.askDelete(); } })));
+    if (this.d.demo) body.push(h("h3", { text: "체험판 도구" }), h("p", { class: "small", text: "뒤쪽 화면을 빨리 보기 위한 버튼이에요. 출시 앱에는 없어요." }),
+      h("div", { class: "line" }, h("button", { class: "btn", text: "다음 지점으로", onclick: () => this.demoSkip() }), h("button", { class: "btn", text: "황금알 +300", onclick: () => { (this.d.wallet as LocalWallet).demoGrant({ eggs: 300 }, "demo:" + crypto.randomUUID()); this.d.sound.open(); this.refresh(true); } })),
+      h("div", { class: "line" }, h("button", { class: "btn", text: "단체 주문 부르기", onclick: () => { if (E.canUseItem(this.s, "group_flyer") !== "ok") { this.toast("메뉴가 2개는 있어야 해요.", "lock"); return; } this.dialogs.close(); this.s.groupAt = this.s.playMs; } })));
+    body.push(h("div", { class: "line" }, h("button", { class: "btn danger", text: "처음부터 다시 하기", onclick: () => { this.dialogs.close(); this.askReset(); } })));
+    this.dialogs.show({ title: "설정", body, actions: [{ text: "닫기" }] });
+  }
+  private demoSkip() {
+    const s = this.s; this.dialogs.close();
+    for (const m of MENUS) if (m.region < s.regions) s.menus[m.id] = Math.max(s.menus[m.id], 10);
+    for (const m of STAFF) if (m.region < s.regions) s.staff[m.id] = Math.max(s.staff[m.id], 10);
+    s.stories = s.regions;
+    const n = E.nextRegion(s);
+    if (n) { if (s.money < n.cost * 3n) s.money = n.cost * 3n; E.openRegion(s); this.d.sound.big(); }
+    this.save(); this.refresh(true);
+    if (n) this.showStory(s.regions - 1, "arrival"); else this.go("region");
+  }
+  private askReset() {
+    this.dialogs.show({ title: "처음부터 할까요?", body: [h("p", { text: "돈, 메뉴, 가족, 지점, 연구가 모두 사라지고 되돌릴 수 없어요." }), h("p", { class: "small", text: "황금알과 산 물건은 그대로 남아요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "모두 지우기", kind: "danger", run: () => {
+      const now = Date.now(), old = this.s; this.s = { ...newState(now, (now % 4294967295) >>> 0), sound: old.sound, equip: old.equip, applied: old.applied, daily: old.daily }; this.hintTaps = 0;
+      this.save(); this.applyLook(); this.go("menu"); this.showStory(0, "arrival");
+    } }] });
+  }
+
+  /* ---------- 서버 ---------- */
+  private async push() { if (this.d.cloud && (await this.d.cloud.push(serialize(this.s))) === "conflict") this.askConflict(); }
+  private async syncCheck() { if (this.d.cloud && (await this.d.cloud.check())) this.askConflict(); }
+  private asking = false;
+  private askConflict() {
+    const c = this.d.cloud, other = c?.conflict; if (!c || !other || this.asking) return;
+    this.asking = true;
+    const load = this.d.parse(other.data);
+    const show = (s: GameState) => `${REGIONS[s.regions - 1]!.name} · 지금까지 번 돈 ${fmtWon(s.earnedAll)}`;
+    this.dialogs.show({ title: "어느 가게로 이어 갈까요?", firm: true, onClose: () => { this.asking = false; },
+      body: [h("p", { text: "다른 폰에서 저장한 가게가 있어요. 고르지 않은 쪽은 이 게임에서 이어 할 수 없어요." }), h("p", { text: `이 폰: ${show(this.s)}` }), h("p", { text: load ? `다른 폰: ${show(load)}` : "다른 폰: 이 앱보다 새 버전의 저장이에요. 앱을 업데이트해 주세요." })],
+      actions: [{ text: "이 폰으로", ...(load ? {} : { kind: "main" as const }), run: () => { c.resolve(); void this.push(); } }, ...(load ? [{ text: "다른 폰으로", kind: "main" as const, run: () => { c.resolve(); this.s = load; this.save(); this.applyLook(); this.refresh(true); } }] : [])] });
+  }
+  private async makeCode() {
+    await this.push();
+    const r = await this.d.api!.call<{ code: string }>("POST", "/v1/me/transfer");
+    this.dialogs.close();
+    if (!r.ok) { this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return; }
+    this.dialogs.show({ title: "새 폰에 넣을 번호", body: [h("p", { class: "big num", text: r.body.code }), h("p", { class: "small", text: "10분 안에 새 폰의 설정에서 넣어 주세요. 옮기고 나면 이 폰의 가게는 멈춰요. 번호를 남에게 알려 주지 마세요." })], actions: [{ text: "닫기" }] });
+  }
+  private enterCode() {
+    const input = h("input", { class: "field", maxlength: "12", autocomplete: "off", autocapitalize: "characters", label: "옮기기 번호", placeholder: "ABCDE-23456" });
+    this.dialogs.show({ title: "옛 폰에서 가져오기", body: [h("p", { text: "옛 폰에서 만든 번호를 넣어요." }), input, h("p", { class: "small", text: "지금 이 폰의 가게와 황금알 대신 옛 폰의 것으로 바뀌어요." })], actions: [{ text: "그만두기" }, { text: "가져오기", kind: "main", run: async () => {
+      const r = await this.d.api!.claimTransfer(input.value);
+      if (!r.ok) { this.toast(r.error === "code_invalid" ? "번호가 틀렸거나 10분이 지났어요." : ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return false; }
+      this.d.storage.set("cloud.rev", "0"); this.d.storage.remove("cloud.sent"); this.d.storage.remove("claimed"); this.d.storage.remove("use.pending");
+      await this.d.wallet.refresh(); await this.syncCheck(); this.refresh(true); return true;
+    } }] });
+  }
+  private askDelete() {
+    this.dialogs.show({ title: "계정을 지울까요?", body: [h("p", { text: "서버에 있는 저장, 황금알, 산 물건이 모두 사라지고 되돌릴 수 없어요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "계정 지우기", kind: "danger", run: async () => {
+      const r = await this.d.api!.call("DELETE", "/v1/me/account");
+      if (!r.ok) { this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return false; }
+      this.running = false; for (const k of ["token", "account", "cloud.rev", "cloud.sent", "wallet.cache", "claimed", "use.pending", "save.a", "save.b"]) this.d.storage.remove(k);
+      location.reload(); return true;
+    } }] });
+  }
+}
+
+const shortTime = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+/** 받침에 맞는 을/를 */
+export function josa(word: string): "을" | "를" { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? "을" : "를"; }
+function cropRooster(id: string) { const box = h("span", { class: "crop" }, icon(`rooster_${id.replace("outfit_", "")}_idle` as Sprite, 1.2)); return box; }
