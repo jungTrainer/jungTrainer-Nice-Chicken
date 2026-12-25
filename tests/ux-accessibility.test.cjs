@@ -20,7 +20,7 @@ async function trap(p,id){
 for(const viewport of sizes){
  test(`${viewport.width}x${viewport.height}: all panels keep 14px text, 44px targets, solid-text contrast and keyboard/scroll/close access`,async()=>game(fixture({money:1e12,endingUnlocked:true,endingPrompted:true}),async p=>{
   await stable(p);
-  for(const key of ['upg','res','mis','shr']){
+  for(const key of ['upg','res','mis']){
    await p.locator(`[data-panel="${key}"]`).tap();
    await p.waitForFunction(k=>getComputedStyle(document.getElementById('panel-'+k)).transform==='matrix(1, 0, 0, 1, 0, 0)',key,{polling:20});
    await audit(p);await trap(p,'#panel-'+key);
@@ -29,14 +29,14 @@ for(const viewport of sizes){
    assert.equal(await p.evaluate(()=>document.activeElement.dataset.panel),key);
   }
  },{viewport}));
- test(`${viewport.width}x${viewport.height}: settings, guide, map, report, coupons and exchange close above scrolled content`,async()=>game(fixture({money:1e12,endingUnlocked:true,endingPrompted:true}),async p=>{
+ test(`${viewport.width}x${viewport.height}: settings, guide, map, and report close above scrolled content`,async()=>game(fixture({money:1e12,endingUnlocked:true,endingPrompted:true}),async p=>{
   await stable(p);
   for(const opener of ['openSettings','openMap','openStats']){
    await p.locator('#'+opener).tap();const id={openSettings:'modalSettings',openMap:'modalExpansion',openStats:'modalStats'}[opener];
    await audit(p);await trap(p,'#'+id);await p.locator(`#${id} .modal`).evaluate(e=>e.scrollTop=e.scrollHeight);
    await reachable(p,`#${id} .ui-modal-head .closeBtn`);await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>document.activeElement.id),opener);
   }
-  for(const [opener,id] of [['openGameGuide','modalGameGuide'],['openCoupons','modalCoupons'],['openExchange','modalExchange']]){
+  for(const [opener,id] of [['openGameGuide','modalGameGuide']]){
    await p.locator('#openSettings').tap();await p.locator('#'+opener).tap();await audit(p);await trap(p,'#'+id);
    await p.locator(`#${id} .modal`).evaluate(e=>e.scrollTop=e.scrollHeight);await reachable(p,`#${id} .ui-modal-head .closeBtn`);
    await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>document.activeElement.id),opener);await p.keyboard.press('Escape');
@@ -67,12 +67,12 @@ for(const width of [360,390]){
   await stable(p);await p.evaluate(()=>{state.couponLedger.dailyFrom=Date.now();save(true);});await p.locator('#couponChip').tap();await p.locator('#showStaffCoupon').tap();const before=await snapshot(p);await p.locator('#serviceTable').fill('검증 테이블');p.once('dialog',d=>d.accept());await p.locator('#startServiceVisit').tap();
   await p.locator('#pinInput').fill('12');await p.setViewportSize({width,height:300});await reachable(p,'#pinInput');await audit(p);await reachable(p,'#pinCancel');
   await p.keyboard.press('Escape');assert.equal(await p.locator('#modalPin').evaluate(e=>e.classList.contains('on')),false);assert.deepEqual(await snapshot(p),before);
- },{viewport:{width,height:700}}));
+ },{viewport:{width,height:700},benefits:true}));
 }
 test('ending replay uses the same navigation button without covering menus or adding listeners/effects',async()=>game(fixture({endingUnlocked:true,endingPrompted:true,coupons:{drink:2,veg:3}}),async p=>{
  await stable(p);const before=await snapshot(p);assert.equal(await p.locator('nav #replayEndingBtn').count(),1);assert.equal(await p.locator('#replayEndingBtn').count(),1);
  const a=await p.locator('#replayEndingBtn').boundingBox(),b=await p.locator('#menuBar').boundingBox();assert.ok(a.y>=b.y+b.height);await audit(p);
- await p.locator('[data-panel="shr"]').tap();
+ await p.locator('[data-panel="mis"]').tap();
  assert.equal(await p.locator('#replayEndingBtn').evaluate(e=>e.inert),true);
  await p.evaluate(()=>document.getElementById('replayEndingBtn').click());assert.equal(await p.evaluate(()=>endingPhase),'idle');
  await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
@@ -89,4 +89,4 @@ test('reduced motion retains visible keyboard focus and modal ownership without 
 }));
 test('coupon viewing, disclosure, resizing and navigation leave primary/backup/dirty and paid history unchanged',async()=>game(fixture({coupons:{drink:2,veg:3}}),async p=>{
  await stable(p);const before=await snapshot(p);await p.locator('#couponChip').tap();await p.locator('#couponHistory > summary').tap();await p.setViewportSize({width:360,height:320});await audit(p);await p.keyboard.press('Escape');assert.deepEqual(await snapshot(p),before);
-}));
+},{benefits:true}));

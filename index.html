@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>나이스치킨 타이쿤 (방치+서빙)</title>
-  <meta name="app-version" content="imp12-8fdde7d6e71320cc89d2" />
+  <meta name="app-version" content="imp12-98753c09e47cd82ac119" />
   <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#FF9F1C">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./css/style.css" integrity="sha256-XYUdcWk6DCmznXsRTHB8WnaKGjnAAMSQhqrB3yJDsdg=" crossorigin="anonymous">
+  <link rel="stylesheet" href="./css/style.css" integrity="sha256-2fx6sg7H5HEMLuJsMrsQkzpItd6TT606o5yANAbcRYc=" crossorigin="anonymous">
 
 
 </head>
@@ -75,10 +75,10 @@ document.addEventListener('DOMContentLoaded', ()=>{
       </div>
     </div>
   </div>
-  <button id="couponChip" class="coupon-chip" type="button" aria-controls="panel-shr" aria-haspopup="dialog" aria-expanded="false">🥤 음료 스탬프 0/30 · 🎟️ 사용 가능 0장</button>
-  <aside id="couponNotice" class="coupon-notice" hidden aria-label="웰컴 쿠폰 안내">
+  <button id="couponChip" class="coupon-chip" data-benefit type="button" aria-controls="panel-shr" aria-haspopup="dialog" aria-expanded="false">🥤 음료 스탬프 0/30 · 🎟️ 사용 가능 0장</button>
+  <aside id="couponNotice" class="coupon-notice" hidden aria-label="쿠폰 안내">
     <p id="couponNoticeText" role="status" aria-live="polite"></p>
-    <div class="row"><button id="couponNoticeOpen" class="btn alt" type="button">쿠폰함 보기</button><button id="couponNoticeClose" class="btn gray" type="button">닫기</button></div>
+    <div class="row"><button id="couponNoticeOpen" data-benefit class="btn alt" type="button">쿠폰함 보기</button><button id="couponNoticeClose" class="btn gray" type="button">닫기</button></div>
   </aside>
 </header>
 
@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     <button class="navBtn" data-panel="upg"><span class="ic">🛠️</span>업그레이드</button>
     <button class="navBtn" data-panel="res"><span class="ic">🔬</span>연구</button>
     <button class="navBtn" data-panel="mis"><span class="ic">📅</span>미션</button>
-    <button class="navBtn" data-panel="shr"><span class="ic">🎟️</span>쿠폰함</button>
+    <button class="navBtn" data-benefit data-panel="shr"><span class="ic">🎟️</span>쿠폰함</button>
   </nav>
 
   <!-- Panels -->
@@ -146,13 +146,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <h4>🎮 성장 업적 · 짧은 방문 도전</h4>
         <p class="note">게임 목표: 서빙하며 성장 기록을 모아요.</p>
         <p id="missionExtraStatus" style="white-space:pre-line;overflow-wrap:anywhere;"></p>
-        <details id="growthDetails" class="ux-details"><summary>성장 업적</summary><p id="growthAchievements" class="note"></p></details><details class="ux-details"><summary>자세히 · 게임 도전 안내</summary><p>방문 도전은 게임 기념이에요. 음료 스탬프는 일간·주간 미션에서 모을 수 있어요.</p></details>
+        <details id="growthDetails" class="ux-details"><summary>성장 업적</summary><p id="growthAchievements" class="note"></p></details><details class="ux-details"><summary>자세히 · 게임 도전 안내</summary><p>방문 도전은 게임 기념이에요.<span data-benefit> 음료 스탬프는 일간·주간 미션에서 모을 수 있어요.</span></p></details>
         <button class="btn alt" id="startVisitChallenge">게임 도전 시작 / 다시 도전</button>
       </div>
       <div class="card" style="flex-direction:column; align-items:stretch;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <h4 style="margin:0;">🗓️ 일간 미션</h4>
-          <div style="color:#555; font-size:.9rem;">보유: <b id="uiVegCoupons">0</b>개</div>
+          <div data-benefit style="color:#555; font-size:.9rem;">보유: <b id="uiVegCoupons">0</b>개</div>
         </div>
         <p class="note" id="dailyRewardInfo"></p>
         <div id="dailyList" style="margin-top:10px;"></div>
@@ -166,8 +166,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
       <div class="card" style="flex-direction:column; align-items:stretch;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h4 style="margin:0;">📆 주간 미션 (올클: 인증서 발급 가능)</h4>
-          <div style="color:#555; font-size:.9rem;">음료쿠폰: <b id="uiDrinkCoupons">0</b>개</div>
+          <h4 style="margin:0;">📆 주간 미션<span data-benefit> (올클: 인증서 발급 가능)</span></h4>
+          <div data-benefit style="color:#555; font-size:.9rem;">음료쿠폰: <b id="uiDrinkCoupons">0</b>개</div>
         </div>
         <p class="note" id="weeklyRewardInfo"></p>
         <div id="weeklyList" style="margin-top:10px;"></div>
@@ -179,7 +179,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <div id="weeklyStampRow" style="display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; margin-top:8px;"></div>
 
         <div class="note" id="weeklyNote" style="margin-top:8px;">
-          주간 올클 시 인증서 발급이 가능해요.
+          주간 미션을 모두 채우면 보상을 받아요.
         </div>
       </div>
 
@@ -196,7 +196,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     </div>
   </section>
 
-  <section class="panel" id="panel-shr">
+  <section class="panel" data-benefit id="panel-shr">
     <div class="pHead"><h3>🎟️ 쿠폰함</h3><button class="closeBtn" data-close>✕</button></div>
     <div class="scroll" id="couponPanelMount"></div>
   </section>
@@ -224,13 +224,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <p>업그레이드와 직원 고용으로 가게를 키워요.</p>
         <p>지역 이야기를 열고 가족의 꿈을 이뤄요.</p>
       </div>
-      <p class="ux-welcome" id="profileWelcomeNotice">🎁 웰컴 음료 <span data-coupon-value="welcomeDrink">1</span>장 · 내일부터 써요</p>
+      <p class="ux-welcome" data-benefit id="profileWelcomeNotice">🎁 웰컴 음료 <span data-coupon-value="welcomeDrink">1</span>장 · 내일부터 써요</p>
       <label for="nameInput">게임에서 사용할 이름 (선택)</label>
       <input id="nameInput" type="text" placeholder="한글 최대 10글자" inputmode="text" autocomplete="off" />
       <div class="row"><button class="btn" id="saveName">시작하기</button></div>
       <details class="ux-details"><summary>자세히 · 게임과 이름 안내</summary>
         <p>이름은 한글 10글자까지 입력하거나 비워둘 수 있어요. 이 기기에 저장해요.</p>
-        <p>처음 시작할 때 웰컴 음료 1장을 받아요. 발급 후 <span data-coupon-value="drinkValidDays">30</span>일 안에 쓸 수 있어요.</p>
+        <p data-benefit>처음 시작할 때 웰컴 음료 1장을 받아요. 발급 후 <span data-coupon-value="drinkValidDays">30</span>일 안에 쓸 수 있어요.</p>
         <div data-game-guide></div>
       </details>
     </div>
@@ -249,13 +249,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <li><b>노말</b>: 이지보다 높은 목표로 더 길게 즐겨요.</li>
       </ul>
       <p>이지는 첫 지역 5~10분·전체 1~2시간, 노말은 첫 지역 15~25분·전체 5~8시간을 목표로 설계했어요. 실제 플레이 시간은 운영 방법에 따라 달라져요.</p>
-      <p>난이도를 바꿔도 지금까지의 진행과 쿠폰은 이어가요. 앞으로의 지점 비용과 이야기 목표가 달라져요.</p>
+      <p>난이도를 바꿔도 지금까지의 진행은 이어가요. 앞으로의 지점 비용과 이야기 목표가 달라져요.</p>
       <h4>3. 지역 이야기와 가족의 꿈을 이뤄요</h4>
       <p>지도에서 다음 지점의 비용과 조건을 확인해요. 이지·노말에서는 지점 매출을 채워 지역 이야기를 열어요.</p>
       <p>이지·노말의 가족 목표는 지역 이야기 6곳과 목표 보유금이에요. 이야기는 설정에서 다시 읽을 수 있어요.</p>
-      <h4>4. 미션과 쿠폰을 모아요</h4>
-      <p>성장 업적과 방문 도전은 게임 기록이에요. 일간·주간 미션을 채우면 음료 스탬프와 쿠폰을 모을 수 있어요.</p>
-      <p>쿠폰함에서 음료 스탬프 <span data-coupon-value="cardSize">30</span>개를 모아 음료 쿠폰을 받아요. 쿠폰은 매장에서 직원에게 보여주세요.</p>
+      <h4>4. 미션을 채워요</h4>
+      <p>성장 업적과 방문 도전은 게임 기록이에요. 일간·주간 미션을 모두 채우면 <span data-no-benefit>배달·온라인 수익이 한동안 2배가 돼요.</span><span data-benefit>음료 스탬프와 쿠폰을 모을 수 있어요.</span></p>
+      <p data-benefit>쿠폰함에서 음료 스탬프 <span data-coupon-value="cardSize">30</span>개를 모아 음료 쿠폰을 받아요. 쿠폰은 매장에서 직원에게 보여주세요.</p>
     </div>
   </template>
   <div class="dim" id="modalGameGuide">
@@ -275,7 +275,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <h4>게임 난이도 · 지역 이야기</h4>
         <p id="campaignStatus" role="status" tabindex="-1" style="white-space:pre-line;overflow-wrap:anywhere;"></p>
         <div class="row"><button class="btn gray" id="chooseMode-legacy">기존 운영</button><button class="btn alt" id="chooseMode-easy">이지</button><button class="btn alt" id="chooseMode-normal">노말</button></div>
-        <details class="ux-details"><summary>자세히 · 난이도와 가족 목표</summary><p id="campaignGoalDetails"></p><p>이지는 첫 지역 5~10분·전체 1~2시간, 노말은 첫 지역 15~25분·전체 5~8시간을 목표로 설계했어요. 실제 시간은 운영 방법에 따라 달라져요.</p><p>진행과 쿠폰을 이어가며 난이도를 고를 수 있어요. 지역 이야기는 게임 기념으로 간직해요.</p></details>
+        <details class="ux-details"><summary>자세히 · 난이도와 가족 목표</summary><p id="campaignGoalDetails"></p><p>이지는 첫 지역 5~10분·전체 1~2시간, 노말은 첫 지역 15~25분·전체 5~8시간을 목표로 설계했어요. 실제 시간은 운영 방법에 따라 달라져요.</p><p>진행을 이어가며 난이도를 고를 수 있어요. 지역 이야기는 게임 기념으로 간직해요.</p></details>
         <div id="campaignRegions"></div>
       </div>
 
@@ -305,8 +305,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
       </div>
 
       <div class="row">
-        <button class="btn alt" id="openCoupons">쿠폰함</button>
-        <button class="btn alt" id="openExchange">교환상점</button>
+        <button class="btn alt" data-benefit id="openCoupons">쿠폰함</button>
+        <button class="btn alt" data-benefit id="openExchange">교환상점</button>
       </div>
 
       <div class="row">
@@ -476,18 +476,18 @@ document.addEventListener('DOMContentLoaded', ()=>{
 <script src="./js/core/money.js" integrity="sha256-8l6tHA96EN28kfa3khY1So19NYExVZRDoAA1t8zuAOw=" crossorigin="anonymous"></script>
 <script src="./js/core/utils.js" integrity="sha256-rMb8jDUvlaPmk9VhbNRBrAuP4uAL90TbDOj4Yj9JlcU=" crossorigin="anonymous"></script>
 <script src="./js/core/audio.js" integrity="sha256-sHFMyhuEgs2lhttc2pyqwwqcgZ9XW0Xozmq7W5xIW24=" crossorigin="anonymous"></script>
-<script src="./js/core/config.js" integrity="sha256-/03MXGjFQ06+UIDdx6Eo+7aw+EgNYzKauvGwm/3L2sU=" crossorigin="anonymous"></script>
-<script src="./js/core/coupons.js" integrity="sha256-cbuZDCJrM8XwJwSMOrxJ02g5SWANmTtEYUbqtcX43MU=" crossorigin="anonymous"></script>
-<script src="./js/core/content.js" integrity="sha256-RtOuMEMPXH7GM0EwNzSvMsQxUt01nug0tm4Hn9GDN04=" crossorigin="anonymous"></script>
+<script src="./js/core/config.js" integrity="sha256-V83tfJhpYx0p8dKoGxhA6ecDRE58azqzt/njVBi6nZ4=" crossorigin="anonymous"></script>
+<script src="./js/core/coupons.js" integrity="sha256-BiBb8JDIlKJUt/+660vvCiyjSCiH9+E0ywDLLquJRyw=" crossorigin="anonymous"></script>
+<script src="./js/core/content.js" integrity="sha256-EYGbkhxZlf4Cq13+Rb7txOy/WCB/QRF6e1ik1DVSJ/Y=" crossorigin="anonymous"></script>
 <script src="./js/core/state.js" integrity="sha256-ijgZeI/+2ZLbUfHKCdGGFCMeOJ7Mv8SN+6Cavp6Cg8w=" crossorigin="anonymous"></script>
 <script src="./js/core/recovery.js" integrity="sha256-XokRlEXgEKE999TyybFK9LovTpmdjhlZ9XSLF6MB6+c=" crossorigin="anonymous"></script>
 <script src="./js/core/session.js" integrity="sha256-hH0O/RUOvRMnCOFV/+EKsj2BwsQbrdTpdcxkZjmL3Q4=" crossorigin="anonymous"></script>
-<script src="./js/core/persistence.js" integrity="sha256-qsEd72a0TdRyR/S7/7s7xw89oxp2MWWZ8p0ZjoOw9sw=" crossorigin="anonymous"></script>
+<script src="./js/core/persistence.js" integrity="sha256-59cMiTgZn5aMI+Y811nTLeyImCdEsjHzXSOx7SLR7QU=" crossorigin="anonymous"></script>
 <script src="./js/core/growth.js" integrity="sha256-T+/aJT4DE/6rji99OI11n3/u7fIVBK49R6ssgsZK6RE=" crossorigin="anonymous"></script>
 <script src="./js/core/research.js" integrity="sha256-hZm8YgGc0JcOgwAOYzWkYwxYhJRlGTmMxYkf0KINf80=" crossorigin="anonymous"></script>
 <script src="./js/core/offline.js" integrity="sha256-1UXckpVuU/s8Zbg1dWLlGRw43iRxmFXHVW8BFDwI4bA=" crossorigin="anonymous"></script>
-<script src="./js/core/missions.js" integrity="sha256-Hv4cVaZufiLA+w+MCOYUQD/5AAIuyki+DbE10UWKbow=" crossorigin="anonymous"></script>
-<script src="./js/core/economy.js" integrity="sha256-y9ejDQJtoqq3t7h5zBYQrjYo0zbwHv+Q7bt3Krad1us=" crossorigin="anonymous"></script>
+<script src="./js/core/missions.js" integrity="sha256-k732Xy+y03mZHeLOImWh49c8upHruwQHMDJr4StrlLY=" crossorigin="anonymous"></script>
+<script src="./js/core/economy.js" integrity="sha256-+KDVdmxKiDQBQNuD0mxFlhWqn8+bm3BQKWVNjb+G7gs=" crossorigin="anonymous"></script>
 <script src="./js/core/ending.js" integrity="sha256-eK16di03+jUqGcYTsBAJkFfaeCFAGHCG6IGtge9tEtA=" crossorigin="anonymous"></script>
 <script src="./js/core/branches.js" integrity="sha256-m2PWDQRv4d2ec4DaAbgeekKh6XWsSpIQe2/IV1Lpa3Y=" crossorigin="anonymous"></script>
 <script src="./js/core/services.js" integrity="sha256-MQJhvf7umieaRc2IBiAIhzCfgq9HG3qJc5Y5uADiNkw=" crossorigin="anonymous"></script>
@@ -498,10 +498,10 @@ document.addEventListener('DOMContentLoaded', ()=>{
 <script src="./js/ui/map.js" integrity="sha256-IYR51FjaooI0AgKiwAQ+uG9mTUn+1leIxnBFwe+gn8g=" crossorigin="anonymous"></script>
 <script src="./js/ui/backup.js" integrity="sha256-9YkGoD9R3YK6WI+dfA3YGJpLKhO7XH4GLxqSxs8diq8=" crossorigin="anonymous"></script>
 <script src="./js/ui/coupons.js" integrity="sha256-rRsTaVToaKlCZarsOgTDsXJkP05+OK2TU/nceId40V8=" crossorigin="anonymous"></script>
-<script src="./js/ui/panels.js" integrity="sha256-Fq+WPs+oPDorZrD4fNjaTEvkh+3cSKjirnaZbY7spRY=" crossorigin="anonymous"></script>
+<script src="./js/ui/panels.js" integrity="sha256-Bu16rxYqLm74AdrDhZS0dcNnN5uLhtOK88riiNWQlo4=" crossorigin="anonymous"></script>
 <script src="./js/ui/hud.js" integrity="sha256-r70coh6mG0BxgIqqLuvzgej3rs5EOs1zK8cnlDq6kkk=" crossorigin="anonymous"></script>
-<script src="./js/input/dom-refs.js" integrity="sha256-JU/FL3JSmnrqOk8JnvfGscCBPkz3H3ZNk/XJ+hCcCMM=" crossorigin="anonymous"></script>
-<script src="./js/input/panels.js" integrity="sha256-fXf8iYX3sxvw+aXFuqHU8sc5r7HpHCFZP/MliBGsN1I=" crossorigin="anonymous"></script>
+<script src="./js/input/dom-refs.js" integrity="sha256-vCLGCOt25MzEFwufUQBrhDnXoJaj5zojqq2y7PkXdQM=" crossorigin="anonymous"></script>
+<script src="./js/input/panels.js" integrity="sha256-8JxsEgGKpCBlDcNDWV2C+d2fXKrgkfb2njDDIum1jCg=" crossorigin="anonymous"></script>
 <script src="./js/input/menu.js" integrity="sha256-deAWqCIL7Pql92Ju8XBc1JBCwU8THqrWsfcYjR01EjM=" crossorigin="anonymous"></script>
 <script src="./js/input/canvas.js" integrity="sha256-trWjEv/SPvfB+y/s3Mo6gNG7Zxrg9NL/TuYseAuZUVA=" crossorigin="anonymous"></script>
 <script src="./js/main.js" integrity="sha256-7PNEygP0hysbHe1yr3adVfmrCTTVCLRNEgkSbWtQPO4=" crossorigin="anonymous"></script>

@@ -424,6 +424,7 @@ test("salary and coupon exchange deduct small exact amounts from huge shared cas
       );
       assert.equal(await p.evaluate(() => state.coupons.drink), 1);
     },
+    { benefits: true },
   ));
 
 test("ending boundary compares exact strings and does not grant a reward on closing", async () =>

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { harness, NOW } = require("./helpers/game.cjs");
-const { game, fixture } = harness();
+const { game, fixture } = harness({ benefits: true });
 
 test("legacy partial serving progress continues from its recorded count", async () =>
   game(fixture(), async (p) => {

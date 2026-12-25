@@ -307,6 +307,7 @@ function logBenefit({ type, qty = 1, source = "", note = "", ...details }) {
 }
 
 async function useCoupon(type, { certificate = false } = {}) {
+  if (COUPON_POLICY.retired) return false;
   if (!SessionOwner.canMutate() || BenefitService.pending) return false;
   if (!["drink", "veg"].includes(type) || CouponPolicy.available(type) <= 0) {
     showToast("보유 쿠폰이 없어요."); return false;
@@ -353,7 +354,7 @@ const BenefitService = {
   pending: false,
   commit(change) {
     if (!SessionOwner.canMutate()) return false;
-    const fields = ["money", "profile", "coupons", "couponLedger", "benefitsLog", "cert", "missions", "serviceVisit", "lastSeenAt"];
+    const fields = ["money", "profile", "coupons", "couponLedger", "benefitsLog", "cert", "missions", "serviceVisit", "lastSeenAt", "buffEndTime"];
     const previous = Object.fromEntries(fields.map(k => [k, structuredClone(state[k])]));
     const dirty = _saveDirty;
     const displayBefore = CouponPolicy.presentation.capture();
@@ -365,7 +366,7 @@ const BenefitService = {
     return false;
   },
   async startVisit() {
-    if (!SessionOwner.canMutate() || this.pending) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate() || this.pending) return false;
     const input = document.getElementById("serviceTable"), table = (input?.value || "").trim();
     if (!table || table.length > 20) { showToast("테이블 표시를 1~20자로 입력해 주세요."); input?.focus(); return false; }
     if (!confirm("다음 손님/새 식사의 방문 기록을 시작할까요?\n같은 테이블의 현재 식사라면 새 방문을 만들지 마세요.\n다른 기기와 제공 횟수는 공유되지 않으며 직원 확인이 필요합니다.")) return false;

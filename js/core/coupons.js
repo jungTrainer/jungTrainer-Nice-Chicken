@@ -46,14 +46,14 @@ const CouponPolicy = {
     return Date.now() >= state.couponLedger[weekly ? "weeklyFrom" : "dailyFrom"] ? 2 : 1;
   },
   claim(bucket, key, limit) {
-    if (!SessionOwner.canMutate()) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
     const claims = state.couponLedger.claims[bucket];
     if ((claims[key] || 0) >= limit) return false;
     claims[key] = (claims[key] || 0) + 1;
     return true;
   },
   issue(type, source, usableAt = Date.now()) {
-    if (!SessionOwner.canMutate()) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
     const now = Date.now(), lot = {
       id: crypto.randomUUID(), type, source, issuedAt: now, usableAt,
       expiresAt: now + (type === "drink" ? COUPON_POLICY.drinkValidDays : COUPON_POLICY.vegValidDays) * this.dayMs,
@@ -69,7 +69,7 @@ const CouponPolicy = {
     return (l.issuedMonths[this.month()] || 0) + reserved < COUPON_POLICY.monthlyDrinkLimit;
   },
   settle() {
-    if (!SessionOwner.canMutate()) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
     const l = state.couponLedger;
     let issued = 0;
     while (l.stamps >= COUPON_POLICY.cardSize && this.monthlyAvailable()) {
@@ -81,7 +81,7 @@ const CouponPolicy = {
     return issued;
   },
   addStamps(qty, source) {
-    if (!SessionOwner.canMutate()) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
     if (!Number.isSafeInteger(qty) || qty < 0) throw new RangeError("Invalid stamp amount");
     const l = state.couponLedger, before = l.stamps;
     l.stamps += qty;
@@ -94,6 +94,7 @@ const CouponPolicy = {
     const l = state.couponLedger;
     if (!l.welcomeEligible || l.welcomeCompletedAt) return false;
     l.welcomeEligible = false; l.welcomeCompletedAt = Date.now();
+    if (COUPON_POLICY.retired) return true; // 첫 실행만 마치고 쿠폰은 주지 않는다.
     for (let i = 0; i < COUPON_POLICY.welcomeDrink; i++) this.issue("drink", "welcome", this.dayStart() + this.dayMs);
     if (COUPON_POLICY.welcomeCountsTowardMonthlyLimit)
       l.issuedMonths[this.month()] = (l.issuedMonths[this.month()] || 0) + COUPON_POLICY.welcomeDrink;
@@ -110,7 +111,7 @@ const CouponPolicy = {
     return true;
   },
   maybeSettle(force = false) {
-    if (!SessionOwner.canMutate() || deferRecoveryWrites || !state.couponLedger ||
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate() || deferRecoveryWrites || !state.couponLedger ||
         state.couponLedger.stamps < COUPON_POLICY.cardSize || !this.monthlyAvailable()) return false;
     if (!force && this.lastMonthlyKey === this.month() && Date.now() - this.lastMonthlyAttempt < CONFIG.autosaveSec * 1000) return false;
     this.lastMonthlyKey = this.month(); this.lastMonthlyAttempt = Date.now();
@@ -123,7 +124,7 @@ const CouponPolicy = {
   available(type) { return (state.coupons[type] || 0) + this.availableLots(type).length; },
   usedToday() { return state.couponLedger?.usedDays[this.day()] || 0; },
   canUse(type) {
-    return this.available(type) > 0 && (type !== "drink" || this.usedToday() < COUPON_POLICY.dailyDrinkUseLimit);
+    return !COUPON_POLICY.retired && this.available(type) > 0 && (type !== "drink" || this.usedToday() < COUPON_POLICY.dailyDrinkUseLimit);
   },
   consume(type) {
     if (!SessionOwner.canMutate()) return false;
@@ -153,7 +154,7 @@ const CouponPolicy = {
     } catch { return {modern,price:null,minute:null,remaining:0,allowed:false}; }
   },
   exchange(displayed) {
-    if (!SessionOwner.canMutate()) return false;
+    if (COUPON_POLICY.retired || !SessionOwner.canMutate()) return false;
     const q = this.quote();
     if (!q.allowed || String(q.price) !== String(displayed)) {
       renderExchange(); showToast("이번 주 한도·잔액·변경된 가격을 확인해 주세요."); return false;
@@ -209,6 +210,7 @@ const CouponPolicy = {
     toastTimer: null,
     preferenceCache: null,
     install() {
+      document.body.classList.toggle("benefits-on", !COUPON_POLICY.retired);
       const open = () => { if (!panels.shr.classList.contains("on")) openPanel("shr"); };
       document.getElementById("couponChip").addEventListener("click", open);
       document.getElementById("couponNoticeOpen").addEventListener("click", () => {
@@ -216,7 +218,7 @@ const CouponPolicy = {
       });
       document.getElementById("couponNoticeClose").addEventListener("click", () => {
         document.getElementById("couponNotice").hidden = true;
-        document.getElementById("couponChip").focus();
+        document.getElementById(COUPON_POLICY.retired ? "openSettings" : "couponChip").focus();
       });
       window.addEventListener("storage", event => { if (event.key === this.key || event.key === null) this.preferenceCache = null; });
       const observer = new MutationObserver(() => this.refresh());
@@ -278,9 +280,22 @@ const CouponPolicy = {
       }
       catch { /* In-memory once remains available when preference storage is denied. */ }
     },
+    // 쿠폰·스탬프를 가진 적이 있는 손님에게만 종료를 한 번 알린다. 저장값은 읽기만 한다.
+    retiredNotice() {
+      const l = state.couponLedger, key = "retired:20261225";
+      const had = l.lots.length || l.stamps || Object.values(state.coupons).some(n => n > 0);
+      const box = document.getElementById("couponNotice");
+      if (!had || !box.hidden || this.wasSeen(key) || !SessionOwner.canMutate() || document.hidden || PwaRuntime.applying ||
+          endingPhase !== "idle" || document.querySelector(".dim.on,.panel.on")) return;
+      this.remember(key);
+      document.getElementById("couponNoticeText").textContent =
+        "음료·무/양배추 쿠폰 서비스를 마쳤어요. 그동안 이용해 주셔서 고마워요. 궁금한 점은 매장에 물어봐 주세요.";
+      box.hidden = false;
+    },
     refresh() {
       const l = state.couponLedger;
       if (!l) return;
+      if (COUPON_POLICY.retired) { this.retiredNotice(); return; }
       const chip = document.getElementById("couponChip");
       chip.setAttribute("aria-expanded", String(panels.shr.classList.contains("on")));
       const count = CouponPolicy.available("drink") + CouponPolicy.available("veg");

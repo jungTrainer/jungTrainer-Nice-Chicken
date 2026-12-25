@@ -10,8 +10,8 @@ const { browserOptions } = require("../../scripts/browser-options.cjs");
 const { build } = require("../../scripts/build-pwa.cjs");
 const { startHeadedContext } = require("../../scripts/display.cjs");
 const { captureFailure, resultRoot } = require("./diagnostics.cjs");
-const { NOW } = require("./game.cjs");
-function pwaHarness() {
+const { NOW, enableBenefits } = require("./game.cjs");
+function pwaHarness({ benefits = false } = {}) {
   let browser,
     temp,
     roots,
@@ -38,6 +38,10 @@ function pwaHarness() {
         fs.cpSync(path.join(source, file), path.join(root, file), {
           recursive: true,
         });
+      if (benefits) {
+        const config = path.join(root, "js/core/config.js");
+        fs.writeFileSync(config, enableBenefits(fs.readFileSync(config, "utf8")));
+      }
     }
     fs.appendFileSync(
       path.join(roots[1], "js/core/config.js"),

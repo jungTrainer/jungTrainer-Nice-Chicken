@@ -171,7 +171,7 @@ function initDOMRefs() {
   }
   if (resetAllBtn) {
     resetAllBtn.addEventListener("click", () => {
-      if (confirm("게임 진행과 기존 무기한 쿠폰을 초기화할까요? 새 정책의 날짜형 쿠폰·스탬프·발급/사용 한도는 보존합니다.")) {
+      if (confirm(COUPON_POLICY.retired ? "게임 진행을 처음부터 다시 시작할까요?" : "게임 진행과 기존 무기한 쿠폰을 초기화할까요? 새 정책의 날짜형 쿠폰·스탬프·발급/사용 한도는 보존합니다.")) {
         resetGame();
       }
     });
@@ -298,7 +298,7 @@ function initDOMRefs() {
         state.profile.name = v;
         CouponPolicy.completeWelcome();
       });
-      if (!committed) { showToast("저장 실패. 안내와 웰컴 지급 상태를 유지합니다. 다시 시도해 주세요."); return; }
+      if (!committed) { showToast("저장하지 못했어요. 다시 시도해 주세요."); return; }
       if (modalProfile) modalProfile.classList.remove("on");
       updateUI();
       showToast("이름 저장 완료");

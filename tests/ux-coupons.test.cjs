@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {harness, NOW} = require('./helpers/game.cjs');
-const {game, fixture} = harness();
+const {game, fixture} = harness({ benefits: true });
 const stable = p => p.waitForFunction(() => state.customers.length > 0, null, {polling:50});
 const snapshot = p => p.evaluate(() => ({state:JSON.stringify(state), primary:localStorage.getItem(SAVE_KEY), backup:localStorage.getItem(SAVE_BACKUP_KEY), dirty:_saveDirty}));
 const ready = async p => { await p.evaluate(() => SessionOwner.ready); await p.evaluate(() => document.getElementById('splashScreen')?.remove()); };

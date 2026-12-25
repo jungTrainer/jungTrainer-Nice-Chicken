@@ -109,14 +109,14 @@ test('growth achievements, repeat goals and real benefits are separately labelle
   assert.match(await p.locator('#modalCoupons').innerText(),/실물 혜택/);
   await p.keyboard.press('Escape');await p.keyboard.press('Escape');
  });
-}));
+},{benefits:true}));
 
 for(const [name,viewport] of [['360-portrait',{width:360,height:640}],['360-landscape',{width:640,height:360}]]) {
  test(`${name} guide scroll, touch close, keyboard trap, focus return and background guard`,async()=>game(fixture(),async p=>{
   await openGuide(p);
   const modal=p.locator('#modalGameGuide .modal');
   const box=await modal.boundingBox();assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1);
-  await p.locator('#modalGameGuide .game-guide p').last().scrollIntoViewIfNeeded();
+  await p.locator('#modalGameGuide .game-guide p:visible').last().scrollIntoViewIfNeeded();
   assert.ok(await modal.evaluate(e=>e.scrollTop)>0);
   const close=p.locator('[data-ui-close="modalGameGuide"]');const c=await close.boundingBox();assert.ok(c.y>=0&&c.y+c.height<=viewport.height);assert.ok(c.width>=44&&c.height>=44);
   for(let i=0;i<4;i++)await p.keyboard.press('Tab');

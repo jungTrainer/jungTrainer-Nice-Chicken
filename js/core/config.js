@@ -2,7 +2,11 @@
 // Classic script globals; no ES module export/import.
 
 // IMP-18: all adjustable physical-benefit quantities and limits live here.
+// 2026-12-25 사장님 결정: 실물 음료·무/양배추 쿠폰을 종료한다.
+// true면 발급·적립·사용·교환·방문 기록이 모두 멈추고 관련 화면이 숨는다.
+// 손님 기기에 이미 저장된 쿠폰 기록은 지우지 않는다(문의 확인·복구용). 다시 켜면 예전 규칙 그대로 돌아온다.
 const COUPON_POLICY = {
+  retired: true,
   version: 1,
   kstOffsetMinutes: 540,
   welcomeDrink: 1,
@@ -28,6 +32,8 @@ const COUPON_POLICY = {
 
 const CONFIG = {
   version: 11,
+  dailyClearBuffMin: 30, // 일간 미션을 모두 채우면 배달·온라인 수익 2배
+  weeklyClearBuffMin: 120,
   weeklyRepeatDailyClears: 5, // New v2 week snapshots only; existing goals keep their target.
 
   baseOrdersPerMin: 10 * 1.5,
