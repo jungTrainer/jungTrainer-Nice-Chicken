@@ -108,17 +108,24 @@ export class UseQueue {
   private readonly apply: (itemId: string, key: string) => void;
   constructor(st: StoragePort, wallet: WalletPort, apply: (itemId: string, key: string) => void) { this.st = st; this.wallet = wallet; this.apply = apply; }
   get pending(): { itemId: string; key: string } | null { try { return JSON.parse(this.st.get("use.pending") ?? "null"); } catch { return null; } }
-  async use(itemId: string): Promise<WalletResult> {
-    if (this.pending) { const r = await this.resume(); if (!r.ok && r.error === "offline") return r; }
-    this.st.set("use.pending", JSON.stringify({ itemId, key: crypto.randomUUID() }));
-    return this.resume();
+  private busy: Promise<WalletResult> | null = null;
+  /** 끝나지 않은 쓰기가 있으면 새로 쓰지 않고 그것부터 마친다. 답을 기다리는 동안 또 눌러도 한 번이다. */
+  use(itemId: string): Promise<WalletResult> {
+    return this.once(async () => {
+      const left = this.pending;
+      if (left) { const r = await this.finish(left); if (left.itemId === itemId || this.pending) return r; }
+      const next = { itemId, key: crypto.randomUUID() };
+      this.st.set("use.pending", JSON.stringify(next));
+      return this.finish(next);
+    });
   }
-  async resume(): Promise<WalletResult> {
-    const p = this.pending;
-    if (!p) return { ok: true };
+  resume(): Promise<WalletResult> { return this.once(async () => { const p = this.pending; return p ? this.finish(p) : { ok: true }; }); }
+  private once(run: () => Promise<WalletResult>) { return (this.busy ??= run().finally(() => { this.busy = null; })); }
+  private async finish(p: { itemId: string; key: string }): Promise<WalletResult> {
     const r = await this.wallet.use(p.itemId, p.key);
     if (r.ok) this.apply(p.itemId, p.key);
-    if (r.ok || (r.error !== "offline" && r.error !== "rate_limited" && r.error !== "internal")) this.st.remove("use.pending");
+    // 서버가 분명히 거절한 때만 지운다. 답이 불확실하면 남겨 두고 다음에 같은 번호로 다시 묻는다.
+    if (r.ok || r.error === "not_in_inventory" || r.error === "unknown_item" || r.error === "bad_request") this.st.remove("use.pending");
     return r;
   }
 }

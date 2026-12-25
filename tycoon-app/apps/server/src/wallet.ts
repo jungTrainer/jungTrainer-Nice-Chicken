@@ -3,6 +3,7 @@ import type { Db, Sql } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import type { VerifiedPurchase } from "./purchases.ts";
 
+const ONCE = Object.values(PRODUCT_MAP).filter((p) => p.once).map((p) => p.id);
 interface Wallet { paid: number; free: number; debt: number }
 
 /** 지갑 줄을 잠근다. 같은 계정의 지갑 요청은 서버가 몇 대든 차례대로 처리된다. */
@@ -18,7 +19,8 @@ async function inventory(sql: Sql, accountId: string): Promise<Inventory> {
 export async function readWallet(sql: Sql, accountId: string): Promise<WalletView> {
   const w = (await sql.query<{ paid: number; free: number }>("SELECT paid, free FROM wallets WHERE account_id = $1", [accountId]))[0];
   if (!w) throw new ApiError("unauthorized");
-  return { balance: { paid: w.paid, free: w.free }, inventory: await inventory(sql, accountId) };
+  const bought = await sql.query<{ product_id: string }>("SELECT DISTINCT product_id FROM purchases WHERE account_id = $1 AND refunded_at IS NULL AND product_id = ANY($2)", [accountId, ONCE]);
+  return { balance: { paid: w.paid, free: w.free }, inventory: await inventory(sql, accountId), bought: bought.map((r) => r.product_id) };
 }
 const findRef = async (sql: Sql, accountId: string, ref: string) =>
   (await sql.query<{ detail: Record<string, unknown> }>("SELECT detail FROM ledger WHERE account_id = $1 AND ref = $2", [accountId, ref]))[0] ?? null;
@@ -92,7 +94,7 @@ export const fulfil = (db: Db, accountId: string, p: VerifiedPurchase) => db.tx(
     if (prior?.account_id !== accountId) throw new ApiError("purchase_used");
     return { granted: false, productId: p.productId, wallet: await readWallet(sql, accountId) };
   }
-  // once 상품을 두 번 결제했더라도 돈을 받은 이상 지급한다. 두 번 못 사게 막는 일은 앱 상점이 한다.
+  // once 상품을 두 번 결제했더라도 돈을 받은 이상 지급한다. 상점은 지갑의 bought 목록을 보고 다시 팔지 않아야 한다.
   const eggs = product.grant.eggs ?? 0;
   await post(sql, accountId, w, `purchase:${p.platform}:${p.orderId}`, p.promo ? { paid: 0, free: eggs } : { paid: eggs, free: 0 }, { kind: "purchase", product: p.productId, promo: p.promo });
   await giveItems(sql, accountId, product.grant);

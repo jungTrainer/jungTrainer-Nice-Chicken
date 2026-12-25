@@ -15,12 +15,14 @@ export async function testDb(): Promise<Db> {
     await admin.exec(`CREATE DATABASE ${name}`); await admin.close();
     const db = pgDb(realPg.replace(/\/[^/]*$/, `/${name}`), 10);
     await migrate(db, MIGRATIONS);
+    const close = db.close;
+    db.close = async () => { await close(); const a = pgDb(realPg, 1); await a.exec(`DROP DATABASE IF EXISTS ${name}`); await a.close(); };
     return db;
   }
   const lite = new PGlite();
   const db: Db = {
     query: async <T extends Row>(t: string, p: unknown[] = []) => (await lite.query<T>(t, p)).rows,
-    tx: (run) => lite.transaction((x) => run({ query: async <T extends Row>(t: string, p: unknown[] = []) => (await x.query<T>(t, p)).rows })) as never,
+    tx: (run) => lite.transaction((x) => run({ query: async <T extends Row>(t: string, p: unknown[] = []) => (await x.query<T>(t, p)).rows, exec: async (s) => { await x.exec(s); } })) as never,
     exec: async (s) => { await lite.exec(s); },
     close: () => lite.close(),
   };

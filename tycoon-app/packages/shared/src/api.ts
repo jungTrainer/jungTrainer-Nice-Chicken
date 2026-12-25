@@ -4,6 +4,8 @@ import type { Balance, Inventory } from "./ledger.ts";
 export interface WalletView {
   balance: Balance;
   inventory: Inventory;
+  /** 이미 산 '한 번만' 상품. 상점은 이 상품을 다시 팔지 않는다. */
+  bought?: string[];
 }
 export interface SaveView {
   revision: number;

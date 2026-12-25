@@ -50,6 +50,8 @@ export interface GameState {
   lastSeen: number;
   /** 이미 반영한 아이템 사용 번호. 연결이 끊겼다 다시 보내도 두 번 적용되지 않는다. */
   applied: string[];
+  /** 썼지만 아직 쓸 곳이 없는 아이템 효과. 쓸 수 있게 되면 곧바로 적용한다. */
+  credits: { time_fridge: number; secret_note: number; group_flyer: number };
 }
 
 const zero = <T extends string>(list: readonly { id: T }[]) => Object.fromEntries(list.map((x) => [x.id, 0])) as Record<T, number>;
@@ -64,7 +66,7 @@ export function newState(now: number, seed = 1): GameState {
     rushUntil: 0, rushReadyAt: 0, jackpotArmed: false, jackpotReadyAt: 0, spatulaUntil: 0,
     groupAt: BALANCE.group.firstMs, group: null, groupsDone: 0,
     legacy: 0, daily: { day: "", taps: 0, upgrades: 0, group: 0 },
-    equip: { outfit: "", sign: "" }, sound: true, rng: seed >>> 0 || 1, lastSeen: now, applied: [],
+    equip: { outfit: "", sign: "" }, sound: true, rng: seed >>> 0 || 1, lastSeen: now, applied: [], credits: { time_fridge: 0, secret_note: 0, group_flyer: 0 },
   };
 }
 
@@ -74,7 +76,7 @@ export function inherit(s: GameState, now: number): GameState {
   return {
     ...next, createdAt: s.createdAt, earnedAll: s.earnedAll, taps: s.taps, playMs: s.playMs, bestCombo: s.bestCombo,
     research: s.research, researching: s.researching, groupAt: s.playMs + BALANCE.group.minMs, groupsDone: s.groupsDone,
-    legacy: s.legacy + 1, daily: s.daily, equip: s.equip, sound: s.sound, applied: s.applied, spatulaUntil: s.spatulaUntil,
+    legacy: s.legacy + 1, daily: s.daily, equip: s.equip, sound: s.sound, applied: s.applied, credits: s.credits, spatulaUntil: s.spatulaUntil,
   };
 }
 
@@ -115,6 +117,8 @@ export function deserialize(text: string, now: number): GameState | null {
   const e = r["equip"] as Record<string, unknown> | undefined;
   if (e) base.equip = { outfit: typeof e["outfit"] === "string" ? e["outfit"] : "", sign: typeof e["sign"] === "string" ? e["sign"] : "" };
   if (Array.isArray(r["applied"])) base.applied = r["applied"].filter((x): x is string => typeof x === "string").slice(-200);
+  const c = r["credits"] as Record<string, unknown> | undefined;
+  for (const k of ["time_fridge", "secret_note", "group_flyer"] as const) base.credits[k] = Math.floor(num(c?.[k], 0, 999));
   base.group = null; // 진행 중이던 단체 주문은 이어 하지 않고 곧 새로 온다.
   base.groupAt = Math.min(base.groupAt, base.playMs + BALANCE.group.firstMs);
   if (!r["groupAt"]) base.groupAt = base.playMs + BALANCE.group.minMs;

@@ -17,14 +17,18 @@ CREATE TABLE sessions (
   token_hash  text PRIMARY KEY,
   account_id  uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   created_at  timestamptz NOT NULL DEFAULT now(),
-  last_used   timestamptz NOT NULL DEFAULT now()
+  last_used   timestamptz NOT NULL DEFAULT now(),
+  -- 폰 바꾸기로 만든 열쇠. 처음 쓰이는 순간 다른 열쇠를 모두 끊는다.
+  takes_over  boolean NOT NULL DEFAULT false
 );
 CREATE INDEX sessions_account ON sessions(account_id);
 CREATE TABLE transfer_codes (
   code_hash   text PRIMARY KEY,
   account_id  uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   expires_at  timestamptz NOT NULL,
-  used_at     timestamptz
+  used_at     timestamptz,
+  -- 번호를 넣은 새 폰의 표시. 답을 못 받은 같은 폰은 시간 안에 다시 받을 수 있다.
+  claimer_hash text
 );
 CREATE INDEX transfer_codes_account ON transfer_codes(account_id);
 
@@ -88,3 +92,4 @@ CREATE TABLE rate_limits (
   hits         integer NOT NULL,
   PRIMARY KEY (key, window_start)
 );
+CREATE INDEX rate_limits_window ON rate_limits(window_start);

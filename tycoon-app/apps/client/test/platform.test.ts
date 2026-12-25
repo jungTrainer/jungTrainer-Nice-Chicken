@@ -86,6 +86,23 @@ describe("서버 지갑", () => {
     expect(p.wallet.view.inventory.golden_spatula ?? 0).toBe(0);
     await reopened.resume(); expect(applied).toHaveLength(1);
   });
+  it("답을 못 받고 다시 누르거나 두 번 눌러도 하나만 쓴다", async () => {
+    const p = phone(); await p.wallet.claim("once:ending"); await p.wallet.buy("golden_spatula", "twice-key-1"); await p.wallet.buy("golden_spatula", "twice-key-2");
+    const applied: string[] = [], q = new UseQueue(p.st, p.wallet, (_id, key) => applied.push(key));
+    p.net.mode = "lost"; await q.use("golden_spatula"); p.net.mode = "ok";
+    expect((await q.use("golden_spatula")).ok).toBe(true);
+    expect(p.wallet.view.inventory.golden_spatula).toBe(1);
+    await Promise.all([q.use("golden_spatula"), q.use("golden_spatula")]);
+    expect(applied).toHaveLength(2); expect(p.wallet.view.inventory.golden_spatula ?? 0).toBe(0);
+  });
+  it("서버가 바빠 거절해도 끝나지 않은 쓰기를 덮어쓰지 않는다", async () => {
+    const st = memory(), answers: ("offline" | "rate_limited" | "ok")[] = ["offline", "rate_limited", "ok"], applied: string[] = [];
+    const stub = { view: { balance: { paid: 0, free: 0 }, inventory: {} }, use: async () => { const a = answers.shift()!; return a === "ok" ? { ok: true as const } : { ok: false as const, error: a }; } } as unknown as RemoteWallet;
+    const q = new UseQueue(st, stub, (_i, key) => applied.push(key));
+    await q.use("time_fridge"); const first = q.pending!.key;
+    await q.use("secret_note"); expect(q.pending!.key).toBe(first);
+    await q.resume(); expect(applied).toEqual([first]);
+  });
   it("쓸 수 없다고 답하면 대기열을 비워 다음 쓰기를 막지 않는다", async () => {
     const p = phone(), q = new UseQueue(p.st, p.wallet, () => { throw new Error("적용되면 안 됨"); });
     expect(await q.use("secret_note")).toEqual({ ok: false, error: "not_in_inventory" });
@@ -105,8 +122,26 @@ describe("서버 저장", () => {
     b.cloud.resolve();
     expect(await b.cloud.push("B2")).toBe("saved");
     // 옛 폰은 연결이 끊겨 새 폰의 저장을 건드릴 수 없다
+    let lost = 0; a.api.onLost = () => lost++;
     expect(await a.cloud.push("A2")).toBe("offline");
+    expect(lost).toBe(1);
     expect((await b.api.call<{ save: { data: string } }>("GET", "/v1/me/save"))).toMatchObject({ body: { save: { data: "B2" } } });
+  });
+  it("보내는 도중 앱이 꺼져도 한 폰이면 묻지 않는다", async () => {
+    const p = phone(); await p.cloud.push("1");
+    p.net.mode = "lost"; void p.cloud.push("2"); await new Promise((r) => setTimeout(r, 300)); p.net.mode = "ok";
+    expect(await new CloudSave(p.api, p.st).check()).toBeNull();
+  });
+  it("번호를 옮기는 답을 잃어도 같은 번호를 다시 넣으면 이어진다", async () => {
+    const a = phone(); await a.wallet.claim("once:ending");
+    const code = await a.api.call<{ code: string }>("POST", "/v1/me/transfer"); if (!code.ok) throw new Error();
+    const b = phone(); b.net.mode = "lost";
+    expect((await b.api.claimTransfer(code.body.code)).ok).toBe(false);
+    expect(await a.wallet.refresh()).toBe(true);
+    b.net.mode = "ok";
+    expect((await b.api.claimTransfer(code.body.code)).ok).toBe(true);
+    await b.wallet.refresh(); expect(totalEggs(b.wallet.view)).toBe(50);
+    expect(await a.wallet.refresh()).toBe(false);
   });
   it("저장 응답만 잃었을 때는 묻지 않고 이어서 저장한다", async () => {
     const p = phone(); await p.cloud.push("1");
@@ -114,6 +149,7 @@ describe("서버 저장", () => {
     p.net.mode = "ok";
     expect(await new CloudSave(p.api, p.st).check()).toBeNull();
     p.net.mode = "lost"; await p.cloud.push("3"); p.net.mode = "ok";
+    p.net.mode = "down"; await p.cloud.push("3-안 닿음"); p.net.mode = "ok";
     expect(await p.cloud.push("4")).toBe("saved");
     expect((await p.api.call("GET", "/v1/me/save"))).toMatchObject({ body: { save: { data: "4" } } });
   });

@@ -20,18 +20,19 @@ export class CloudSave {
     return (this.conflict = r.body.save);
   }
   /** 이 폰이 보냈지만 답을 못 받은 저장이면 갈라진 것이 아니다. */
-  private mine(save: SaveView) { return this.st.get("cloud.sent") === checksum(save.data); }
+  private mine(save: SaveView) { return this.tried.includes(checksum(save.data)); }
+  /** 마지막으로 확인된 저장 뒤에 보내 본 것들. 보내는 도중 앱이 꺼져도 알아볼 수 있게 보내기 전에 적는다. */
+  private get tried() { return (this.st.get("cloud.tried") ?? "").split(",").filter(Boolean); }
   async push(data: string): Promise<SyncState> {
     if (this.conflict) return "conflict";
     if (this.busy) return "saved";
     this.busy = true;
     try {
+      this.st.set("cloud.tried", [...this.tried, checksum(data)].slice(-20).join(","));
       const put = () => this.api.call<{ revision?: number; current?: SaveView }>("PUT", "/v1/me/save", { base: this.revision, data });
       let r = await put();
       if (!r.ok && r.error === "conflict" && r.body?.current && this.mine(r.body.current)) { this.setRevision(r.body.current.revision); r = await put(); }
-      // 답을 받은 뒤에 적어야 "방금 보낸 것"과 "그 전에 보내다 끊긴 것"이 섞이지 않는다.
-      if (r.ok || r.error === "offline") this.st.set("cloud.sent", checksum(data));
-      if (r.ok) { this.setRevision(r.body.revision!); return "saved"; }
+      if (r.ok) { this.setRevision(r.body.revision!); this.st.set("cloud.tried", ""); return "saved"; }
       if (r.error === "conflict" && r.body?.current) { this.conflict = r.body.current; return "conflict"; }
       return "offline";
     } finally { this.busy = false; }

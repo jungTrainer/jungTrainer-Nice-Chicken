@@ -232,6 +232,30 @@ describe("황금알 아이템", () => {
     expect(E.tapValue(s, T0)).toBe(4_500n);
     expect(E.tapValue(s, T0 + 3_600_000)).toBe(1_500n);
   });
+  it("서버 답을 기다리는 사이 쓸 곳이 없어져도 효과를 잃지 않는다", () => {
+    const s = rich((x) => { x.menus.yang = x.menus.soy_hot = 1; });
+    E.applyItem(s, "secret_note", "n1", T0); // 연구가 먼저 끝나 버린 경우
+    expect(s.credits.secret_note).toBe(1);
+    E.startResearch(s, "crispy", T0 + 10);
+    expect(E.tick(s, 16, T0 + 20).events).toContainEqual({ type: "research_done", id: "crispy" });
+    expect(s.credits.secret_note).toBe(0);
+    E.startGroup(s, T0 + 30);
+    E.applyItem(s, "group_flyer", "g1", T0 + 40); // 단체 주문이 먼저 와 버린 경우
+    const back = deserialize(serialize(s), T0 + 50)!;
+    expect(back.credits.group_flyer).toBe(1);
+    for (const w of [...s.group!.wants]) E.serveGroup(s, w, T0 + 60);
+    expect(E.tick(s, 16, T0 + 100).events).toContainEqual({ type: "group_start" });
+    expect(s.credits.group_flyer).toBe(0);
+  });
+  it("시계를 1년 앞으로 돌렸다 되돌려도 대기 시간이 정상으로 돌아온다", () => {
+    const s = rich((x) => { x.menus.yang = x.menus.soy_hot = 1; x.regions = 2; }), far = T0 + 365 * 86_400_000;
+    E.startRush(s, far); E.startResearch(s, "crispy", far); E.armJackpot(s, far); E.tap(s, far); s.lastSeen = far;
+    E.clampTimers(s, T0);
+    expect(s.rushReadyAt - T0).toBeLessThanOrEqual(B.rush.ms + B.rush.cooldownMs);
+    expect(s.jackpotReadyAt - T0).toBeLessThanOrEqual(B.jackpot.cooldownMs);
+    expect(s.researching!.endsAt - T0).toBe(120_000);
+    expect(s.lastSeen).toBe(T0);
+  });
   it("쓸 수 없는 때를 알려 준다", () => {
     const s = fresh();
     expect(E.canUseItem(s, "time_fridge")).toBe("no_auto");

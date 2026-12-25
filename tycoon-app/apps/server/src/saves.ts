@@ -13,6 +13,7 @@ export async function readSave(db: Db, accountId: string): Promise<SaveView | nu
 /** base는 앱이 마지막으로 본 번호(처음이면 0). 그 사이 다른 폰이 저장했으면 conflict와 함께 최신 저장을 돌려준다. */
 export async function writeSave(db: Db, accountId: string, base: number, data: string): Promise<number> {
   if (Buffer.byteLength(data) > MAX_SAVE_BYTES) throw new ApiError("too_large");
+  if (data.includes("\0")) throw new ApiError("bad_request"); // Postgres 글자 칸에 넣을 수 없는 값
   const revision = await db.tx(async (sql) => {
     const rows = base === 0
       ? await sql.query<{ revision: number }>("INSERT INTO saves(account_id, revision, data) VALUES ($1, 1, $2) ON CONFLICT (account_id) DO NOTHING RETURNING revision", [accountId, data])
@@ -20,7 +21,9 @@ export async function writeSave(db: Db, accountId: string, base: number, data: s
     const rev = rows[0]?.revision;
     if (!rev) return null;
     await sql.query("INSERT INTO save_history(account_id, revision, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [accountId, rev, data]);
-    await sql.query("DELETE FROM save_history WHERE account_id = $1 AND revision <= $2", [accountId, rev - KEEP_HISTORY]);
+    // 최근 5개와, 지난 7일은 날마다 마지막 1개씩 남긴다.
+    await sql.query(`DELETE FROM save_history WHERE account_id = $1 AND revision <= $2 AND revision NOT IN (
+      SELECT max(revision) FROM save_history WHERE account_id = $1 AND saved_at > now() - interval '7 days' GROUP BY (saved_at AT TIME ZONE 'Asia/Seoul')::date)`, [accountId, rev - KEEP_HISTORY]);
     await sql.query("UPDATE accounts SET last_seen = now() WHERE id = $1", [accountId]);
     return rev;
   });

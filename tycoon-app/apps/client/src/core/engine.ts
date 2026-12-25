@@ -255,6 +255,7 @@ export function tick(s: GameState, dt: number, now: number): TickResult {
     }
   }
   finishResearch(s, now, events);
+  spendCredits(s, now, events);
   if (s.group && now >= s.group.endsAt) events.push(endGroup(s, now));
   if (!s.group && s.playMs >= s.groupAt && startGroup(s, now)) events.push({ type: "group_start" });
   if (s.stories < s.regions && s.regionEarned >= REGIONS[s.stories]!.goal) {
@@ -301,13 +302,28 @@ export function canUseItem(s: GameState, itemId: string): UseCheck {
 export function applyItem(s: GameState, itemId: string, key: string, now: number): { events: GameEvent[]; won: Won } {
   const events: GameEvent[] = [];
   if (s.applied.includes(key)) return { events, won: 0n };
-  let won = 0n;
   if (itemId === "golden_spatula") s.spatulaUntil = Math.max(now, s.spatulaUntil) + B.spatula.ms;
-  if (itemId === "time_fridge") { won = autoPerSec(s) * BigInt(B.fridgeMs / 1000); earn(s, won); }
-  if (itemId === "secret_note" && s.researching) { s.researching.endsAt = now; finishResearch(s, now, events); }
-  if (itemId === "group_flyer") { if (startGroup(s, now)) events.push({ type: "group_start" }); else s.groupAt = s.playMs; }
+  else if (Object.hasOwn(s.credits, itemId)) s.credits[itemId as keyof GameState["credits"]]++;
   s.applied = [...s.applied, key].slice(-200);
-  return { events, won };
+  return { events, won: spendCredits(s, now, events) };
+}
+/** 서버의 답을 기다리는 사이 연구가 끝나거나 단체 주문이 먼저 와도 쓴 아이템이 헛되지 않게 한다. */
+function spendCredits(s: GameState, now: number, events: GameEvent[]): Won {
+  const c = s.credits;
+  let won = 0n;
+  if (c.time_fridge && autoPerSec(s) > 0n) { won = autoPerSec(s) * BigInt((B.fridgeMs / 1000) * c.time_fridge); c.time_fridge = 0; earn(s, won); }
+  if (c.secret_note && s.researching) { c.secret_note--; s.researching.endsAt = now; finishResearch(s, now, events); }
+  if (c.group_flyer && !s.group && startGroup(s, now)) { c.group_flyer--; events.push({ type: "group_start" }); }
+  return won;
+}
+/** 기기 시계를 앞으로 돌렸다가 되돌리면 대기 시간이 끝없이 길어진다. 정상 범위로 줄인다. */
+export function clampTimers(s: GameState, now: number): void {
+  s.rushUntil = Math.min(s.rushUntil, now + B.rush.ms);
+  s.rushReadyAt = Math.min(s.rushReadyAt, now + B.rush.ms + B.rush.cooldownMs);
+  s.jackpotReadyAt = Math.min(s.jackpotReadyAt, now + B.jackpot.cooldownMs);
+  s.spatulaUntil = Math.min(s.spatulaUntil, now + 96 * B.spatula.ms);
+  if (s.researching) s.researching.endsAt = Math.min(s.researching.endsAt, now + researchMs(s.researching.id, s.research[s.researching.id]));
+  if (s.lastSeen > now) s.lastSeen = now;
 }
 
 export const dailyProgress = (s: GameState, id: DailyId) => Math.min(s.daily[id], B.daily[id]);

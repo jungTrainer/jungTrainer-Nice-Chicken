@@ -144,6 +144,27 @@ test("저장이 막힌 브라우저에서도 게임은 되고, 사라진다고 �
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+test("창을 읽는 동안 단체 주문은 오지 않고, 이미 온 주문은 시간이 멈춘다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p);
+  await game(p, (g) => { g.s.menus.yang = 1; g.s.groupAt = 0; g.showMissions(); });
+  await p.waitForTimeout(600);
+  assert.equal(await game(p, (g) => g.s.group), null);
+  await closeAll(p); await p.waitForSelector(".serve");
+  await game(p, (g) => g.showMissions());
+  const left = () => game(p, (g) => g.s.group.endsAt - Date.now()), a = await left(); await p.waitForTimeout(1000);
+  assert.ok(Math.abs((await left()) - a) < 120, "남은 시간이 그대로여야 한다");
+  await ctx.close();
+});
+
+test("할 일 창을 연 채 밤 12시가 지나면 어제 한 일로 오늘 보상을 받지 못한다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p);
+  await game(p, (g) => { g.s.daily = { ...g.s.daily, taps: 500 }; g.showMissions(); const real = Date.now; Date.now = () => real() + 86_400_000; });
+  await p.click(".line .btn.main");
+  assert.match((await p.textContent(".toast"))!, /새 할 일이 시작/);
+  assert.equal(await p.textContent(".eggs b"), "0");
+  await ctx.close();
+});
+
 test("키보드와 화면 낭독기로도 할 수 있다", async () => {
   const { ctx, p } = await open(demoUrl);
   await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
@@ -195,7 +216,14 @@ test("출시 구성: 서버에 저장하고, 번호로 새 폰에 옮기고, 옛
   await b.p.fill(".field", code); await b.p.click(".dialog .btn.main");
   await b.p.waitForSelector("text=어느 가게로 이어 갈까요?"); await b.p.click("text=다른 폰으로");
   assert.ok((await money(b.p)) >= 777_777n); assert.equal(await b.p.textContent(".eggs b"), "5");
-  assert.match(await game(a.p, (g) => g.d.wallet.claim("once:ending")).then(JSON.stringify as never), /unauthorized/);
+  await game(a.p, (g) => g.push()); // 옛 폰은 멈추고 무엇을 할지 묻는다
+  await a.p.waitForSelector("text=이 폰의 가게는 옮겨졌어요");
+  const stopped = await money(a.p); await a.p.waitForTimeout(400);
+  assert.equal(await money(a.p), stopped);
+  await a.p.click("text=번호 넣기"); await a.p.click("text=그만두기"); await a.p.waitForSelector("text=이 폰의 가게는 옮겨졌어요");
+  await a.p.click("text=새로 시작"); await a.p.waitForSelector("text=장사 시작");
+  assert.equal(await a.p.textContent(".eggs b"), "0");
+  await closeAll(a.p); await a.p.waitForFunction("localStorage.getItem('nct.token')");
   assert.deepEqual([...a.errors, ...b.errors], []);
   await a.ctx.close(); await b.ctx.close();
 });
@@ -206,8 +234,13 @@ test("출시 구성: 서버가 멈춰도 게임은 계속되고, 돌아오면 �
   for (let i = 0; i < 5; i++) await p.touchscreen.tap(180, 300);
   assert.equal(await money(p), 7_500n);
   await game(p, (g) => g.push());
+  await game(p, (g) => { g.s.stories = 1; g.showStory(0, "growth"); });
+  await p.waitForSelector("text=인터넷에 연결되면 황금알을 받아요."); await closeAll(p);
+  assert.equal(await p.textContent(".eggs b"), "0");
   down = false;
   await game(p, (g) => g.push());
+  await game(p, (g) => g.claimStories());
+  assert.equal(await p.textContent(".eggs b"), "10", "연결이 돌아오면 이야기 보상을 받는다");
   assert.equal(await p.evaluate("localStorage.getItem('nct.cloud.rev')"), "1");
   assert.deepEqual(errors, []); await ctx.close();
 });

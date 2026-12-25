@@ -18,7 +18,7 @@ type Tab = "menu" | "family" | "research" | "region" | "shop";
 const TABS: [Tab, string, Sprite][] = [["menu", "메뉴판", "book"], ["family", "가족", "family"], ["research", "연구", "flask"], ["region", "지점", "map"], ["shop", "상점", "bag"]];
 const ERRORS: Partial<Record<ApiErrorCode | "offline", string>> = {
   offline: "인터넷 연결을 확인하고 다시 눌러 주세요.", not_enough_eggs: "황금알이 모자라요.", already_owned: "이미 가지고 있어요.",
-  not_in_inventory: "가진 아이템이 없어요.", rate_limited: "조금 뒤에 다시 눌러 주세요.", unauthorized: "다른 폰으로 옮긴 계정이에요. 앱을 다시 시작해 주세요.",
+  not_in_inventory: "가진 아이템이 없어요.", rate_limited: "조금 뒤에 다시 눌러 주세요.", unauthorized: "이 폰의 가게는 다른 폰으로 옮겨졌어요.",
 };
 const DAILY_TEXT: Record<DailyId, [string, Sprite]> = { taps: ["치킨 튀기기", "pot"], upgrades: ["레벨 올리기", "arrow"], group: ["단체 주문 성공", "family"] };
 const pct = (permille: number) => `${permille / 10}%`;
@@ -110,14 +110,16 @@ export class Game {
     document.addEventListener("visibilitychange", () => (document.hidden ? this.pause() : this.resume()));
     addEventListener("pagehide", () => this.pause());
     void this.uses.resume().then(() => this.refresh(true));
-    void this.d.wallet.refresh().then(() => this.refresh(true));
+    if (this.d.api) this.d.api.onLost = () => this.showLost();
+    void this.d.wallet.refresh().then(() => { this.refresh(true); return this.claimStories(); });
     void this.syncCheck();
     if (this.s.taps === 0 && this.s.legacy === 0) this.showStory(0, "arrival");
   }
   pause() { if (!this.running) return; this.running = false; this.save(); this.d.sound.pause(); void this.push(); }
   resume() {
     if (this.running) return;
-    const now = Date.now(), away = now - this.s.lastSeen, off = E.offline(this.s, now);
+    const now = Date.now(); E.clampTimers(this.s, now);
+    const away = now - this.s.lastSeen, off = E.offline(this.s, now);
     if (off) {
       E.claimOffline(this.s, off, now); // 창을 닫지 않고 앱을 꺼도 받은 돈은 남도록 먼저 넣는다.
       this.save();
@@ -133,6 +135,9 @@ export class Game {
     const now = Date.now(), gap = Math.max(0, t - this.lastFrame);
     this.lastFrame = t;
     if (gap >= B.offlineMinMs) { this.running = false; this.resume(); return; } // 기기가 잠들었다 깬 경우
+    if (this.dialogs.open) { // 창을 읽는 동안에는 단체 주문이 오지 않고, 온 주문의 시간도 멈춘다
+      if (this.s.group) this.s.group.endsAt += gap; else this.s.groupAt = Math.max(this.s.groupAt, this.s.playMs + 1500);
+    }
     for (let left = Math.max(gap, 0.001); left > 0; left -= 1000) {
       const r = E.tick(this.s, Math.min(1000, left), now);
       if (r.rushTaps) { this.sceneArt.fry(t); if (Math.random() < 0.35) this.float(`+${fmtWon(r.rushWon / BigInt(r.rushTaps))}`, 0.5 + Math.random() * 0.3, 0.66); }
@@ -145,9 +150,10 @@ export class Game {
     }
     if (t - this.lastUi >= 200) { this.lastUi = t; this.refresh(); }
     if (t - this.lastSave >= 5000) { this.lastSave = t; this.save(); }
-    if (t - this.lastPush >= 60_000) { this.lastPush = t; void this.push(); }
+    if (t - this.lastPush >= 60_000) { this.lastPush = t; void this.push(); void this.uses.resume(); void this.claimStories(); }
   }
   private save() {
+    if (this.lost) return; // 지운 저장을 되살리지 않는다
     this.s.lastSeen = Date.now();
     if (!this.d.save(serialize(this.s)) && !this.saveWarned) { this.saveWarned = true; this.toast("이 브라우저는 저장이 막혀 있어요. 창을 닫으면 진행이 사라져요.", "lock"); }
   }
@@ -522,12 +528,14 @@ export class Game {
   private claimable() { return (Object.keys(DAILY_REWARDS) as DailyId[]).filter((id) => this.s.daily[id] >= B.daily[id] && !this.claimed(this.dailyRef(id))); }
   private showMissions() {
     this.d.sound.unlock();
+    const day = kstDay(Date.now());
     const lines = (Object.keys(DAILY_REWARDS) as DailyId[]).map((id) => {
       const [name, pic] = DAILY_TEXT[id], now = E.dailyProgress(this.s, id), need = B.daily[id], done = now >= need;
-      const btn = h("button", { class: `btn ${done ? "main" : ""}`, text: this.claimed(this.dailyRef(id)) ? "받음" : `알 ${DAILY_REWARDS[id]}개` });
+      const btn = h("button", { class: `btn ${done && !this.claimed(this.dailyRef(id)) ? "main" : ""}`, text: this.claimed(this.dailyRef(id)) ? "받음" : `알 ${DAILY_REWARDS[id]}개` });
       setDisabled(btn, !done || this.claimed(this.dailyRef(id)));
       btn.addEventListener("click", async () => {
         const ref = this.dailyRef(id);
+        if (kstDay(Date.now()) !== day) { this.dialogs.close(); this.toast("밤 12시가 지나 새 할 일이 시작됐어요.", "cal"); return; }
         if (!done || this.claimed(ref) || btn.dataset["busy"]) return;
         btn.dataset["busy"] = "1";
         const r = await this.d.wallet.claim(ref);
@@ -542,10 +550,25 @@ export class Game {
   }
 
   /* ---------- 이야기 ---------- */
+  /** 한 번만 받는 보상. 실제로 받은 개수를 돌려준다. */
+  private async claimOnce(ref: string): Promise<number> {
+    const r = await this.d.wallet.claim(ref);
+    if (r.ok || r.error === "already_claimed") this.markClaimed(ref);
+    if (r.ok) this.refresh(true);
+    return r.ok ? r.eggs ?? 0 : 0;
+  }
+  /** 연결이 없을 때 마친 이야기의 황금알을 나중에 받는다. */
+  private async claimStories() {
+    const refs = REGIONS.slice(0, this.s.legacy ? REGIONS.length : this.s.stories).map((_, i) => `once:${storyReward(i)}`);
+    if (this.s.legacy) refs.push("once:ending");
+    let eggs = 0;
+    for (const ref of refs) if (!this.claimed(ref) && !this.dialogs.open) eggs += await this.claimOnce(ref);
+    if (eggs) this.toast(`이야기 보상으로 황금알 ${eggs}개를 받았어요.`, "egg");
+  }
   private showStory(i: number, part: "arrival" | "growth", again = false) {
     const r = REGIONS[i]!, ref = `once:${storyReward(i)}`, give = part === "growth" && !again;
     const egg = h("p", { class: "center" });
-    if (give && !this.claimed(ref)) void this.d.wallet.claim(ref).then((x) => { if (x.ok || x.error === "already_claimed") this.markClaimed(ref); if (x.ok) { egg.append(icon("egg", 2), ` 황금알 ${x.eggs}개를 받았어요.`); this.refresh(true); } });
+    if (give && !this.claimed(ref)) void this.claimOnce(ref).then((eggs) => { if (eggs) egg.append(icon("egg", 2), ` 황금알 ${eggs}개를 받았어요.`); else if (!this.claimed(ref)) egg.append("인터넷에 연결되면 황금알을 받아요."); });
     const next = REGIONS[i + 1];
     this.dialogs.show({ title: part === "growth" ? r.title : i ? `${r.name}에 문을 열었어요` : "나이스치킨 타이쿤", firm: !again,
       body: [h("div", { class: "pics" }, icon("granny", 2.6), icon(`r_${r.id}`, 3), icon("rooster_happy", 1.8)), h("p", { text: part === "growth" && again ? `${r.arrival}\n\n${r.growth}` : r[part] }), egg,
@@ -560,7 +583,7 @@ export class Game {
       actions: last ? [{ text: "나중에" }, { text: "물려주기", kind: "main", run: () => {
         const n = E.handDown(this.s, Date.now()); if (!n) return;
         this.s = n; this.hintTaps = n.taps; this.save(); this.applyLook(); this.go("menu"); this.d.sound.big();
-        void this.d.wallet.claim("once:ending").then((r) => { if (r.ok) this.toast(`황금알 ${r.eggs}개를 받았어요.`, "egg"); this.refresh(true); });
+        void this.claimOnce("once:ending").then((eggs) => { if (eggs) this.toast(`황금알 ${eggs}개를 받았어요.`, "egg"); });
       } }] : [{ text: "그만 보기" }, { text: "다음", kind: "main", run: () => this.showEnding(step + 1) }] });
   }
 
@@ -591,8 +614,8 @@ export class Game {
     if (n) this.showStory(s.regions - 1, "arrival"); else this.go("region");
   }
   private askReset() {
-    this.dialogs.show({ title: "처음부터 할까요?", body: [h("p", { text: "돈, 메뉴, 가족, 지점, 연구가 모두 사라지고 되돌릴 수 없어요." }), h("p", { class: "small", text: "황금알과 산 물건은 그대로 남아요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "모두 지우기", kind: "danger", run: () => {
-      const now = Date.now(), old = this.s; this.s = { ...newState(now, (now % 4294967295) >>> 0), sound: old.sound, equip: old.equip, applied: old.applied, daily: old.daily }; this.hintTaps = 0;
+    this.dialogs.show({ title: "처음부터 할까요?", body: [h("p", { text: "돈, 메뉴, 가족, 지점, 연구가 모두 사라지고 되돌릴 수 없어요." + (this.s.legacy ? ` 물려받아 ${3 ** Math.min(this.s.legacy, 30)}배가 된 수익도 1배로 돌아가요.` : "") + (this.s.spatulaUntil > Date.now() ? " 쓰고 있는 황금 뒤집개도 사라져요." : "") }), h("p", { class: "small", text: "황금알과 산 물건은 그대로 남아요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "모두 지우기", kind: "danger", run: () => {
+      const now = Date.now(), old = this.s; this.s = { ...newState(now, (now % 4294967295) >>> 0), sound: old.sound, equip: old.equip, applied: old.applied, credits: old.credits, daily: old.daily }; this.hintTaps = 0;
       this.save(); this.applyLook(); this.go("menu"); this.showStory(0, "arrival");
     } }] });
   }
@@ -610,6 +633,19 @@ export class Game {
       body: [h("p", { text: "다른 폰에서 저장한 가게가 있어요. 고르지 않은 쪽은 이 게임에서 이어 할 수 없어요." }), h("p", { text: `이 폰: ${show(this.s)}` }), h("p", { text: load ? `다른 폰: ${show(load)}` : "다른 폰: 이 앱보다 새 버전의 저장이에요. 앱을 업데이트해 주세요." })],
       actions: [{ text: "이 폰으로", ...(load ? {} : { kind: "main" as const }), run: () => { c.resolve(); void this.push(); } }, ...(load ? [{ text: "다른 폰으로", kind: "main" as const, run: () => { c.resolve(); this.s = load; this.save(); this.applyLook(); this.refresh(true); } }] : [])] });
   }
+  /** 다른 폰으로 옮긴 뒤의 옛 폰. 저장되지 않는 채로 계속 놀게 두지 않는다. */
+  private lost = false;
+  private showLost() {
+    if (this.lost) return;
+    this.lost = true; this.running = false; this.dialogs.clear();
+    this.dialogs.show({ title: "이 폰의 가게는 옮겨졌어요", firm: true, onClose: () => { this.lost = false; }, body: [h("p", { text: "다른 폰에서 이 가게를 이어 하고 있어요. 다시 가져오려면 그 폰에서 번호를 만들어 넣어 주세요." })],
+      actions: [{ text: "새로 시작", run: () => this.wipe() }, { text: "번호 넣기", kind: "main", run: () => this.enterCode(true) }] });
+  }
+  private wipe() {
+    this.running = false; this.lost = true;
+    for (const k of ["token", "account", "claimer", "cloud.rev", "cloud.tried", "wallet.cache", "claimed", "use.pending", "save.a", "save.b"]) this.d.storage.remove(k);
+    location.reload();
+  }
   private async makeCode() {
     await this.push();
     const r = await this.d.api!.call<{ code: string }>("POST", "/v1/me/transfer");
@@ -617,21 +653,20 @@ export class Game {
     if (!r.ok) { this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return; }
     this.dialogs.show({ title: "새 폰에 넣을 번호", body: [h("p", { class: "big num", text: r.body.code }), h("p", { class: "small", text: "10분 안에 새 폰의 설정에서 넣어 주세요. 옮기고 나면 이 폰의 가게는 멈춰요. 번호를 남에게 알려 주지 마세요." })], actions: [{ text: "닫기" }] });
   }
-  private enterCode() {
+  private enterCode(lost = false) {
     const input = h("input", { class: "field", maxlength: "12", autocomplete: "off", autocapitalize: "characters", label: "옮기기 번호", placeholder: "ABCDE-23456" });
-    this.dialogs.show({ title: "옛 폰에서 가져오기", body: [h("p", { text: "옛 폰에서 만든 번호를 넣어요." }), input, h("p", { class: "small", text: "지금 이 폰의 가게와 황금알 대신 옛 폰의 것으로 바뀌어요." })], actions: [{ text: "그만두기" }, { text: "가져오기", kind: "main", run: async () => {
+    this.dialogs.show({ title: "옛 폰에서 가져오기", firm: lost, body: [h("p", { text: "옛 폰에서 만든 번호를 넣어요." }), input, h("p", { class: "small", text: "지금 이 폰의 가게와 황금알 대신 옛 폰의 것으로 바뀌어요." })], actions: [{ text: "그만두기", run: () => { if (lost) this.showLost(); } }, { text: "가져오기", kind: "main", run: async () => {
       const r = await this.d.api!.claimTransfer(input.value);
       if (!r.ok) { this.toast(r.error === "code_invalid" ? "번호가 틀렸거나 10분이 지났어요." : ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return false; }
-      this.d.storage.set("cloud.rev", "0"); this.d.storage.remove("cloud.sent"); this.d.storage.remove("claimed"); this.d.storage.remove("use.pending");
-      await this.d.wallet.refresh(); await this.syncCheck(); this.refresh(true); return true;
+      this.d.storage.set("cloud.rev", "0"); this.d.storage.remove("cloud.tried"); this.d.storage.remove("claimed"); this.d.storage.remove("use.pending");
+      await this.d.wallet.refresh(); await this.syncCheck(); this.refresh(true); this.resume(); return true;
     } }] });
   }
   private askDelete() {
     this.dialogs.show({ title: "계정을 지울까요?", body: [h("p", { text: "서버에 있는 저장, 황금알, 산 물건이 모두 사라지고 되돌릴 수 없어요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "계정 지우기", kind: "danger", run: async () => {
       const r = await this.d.api!.call("DELETE", "/v1/me/account");
       if (!r.ok) { this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "lock"); return false; }
-      this.running = false; for (const k of ["token", "account", "cloud.rev", "cloud.sent", "wallet.cache", "claimed", "use.pending", "save.a", "save.b"]) this.d.storage.remove(k);
-      location.reload(); return true;
+      this.wipe(); return true;
     } }] });
   }
 }

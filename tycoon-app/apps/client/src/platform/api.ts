@@ -10,6 +10,8 @@ export class Api {
   private readonly st: StoragePort;
   private readonly fetchFn: Fetch;
   private joining: Promise<boolean> | null = null;
+  /** 다른 폰으로 옮겨 이 폰의 연결이 끊겼을 때 */
+  onLost: (() => void) | null = null;
   constructor(base: string, st: StoragePort, fetchFn: Fetch = (u, i) => fetch(u, i)) { this.base = base.replace(/\/$/, ""); this.st = st; this.fetchFn = fetchFn; }
   private async raw<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
     const token = this.st.get("token"), headers: Record<string, string> = {};
@@ -18,6 +20,7 @@ export class Api {
     if (body !== undefined) { headers["content-type"] = "application/json"; init.body = JSON.stringify(body); }
     try {
       const res = await this.fetchFn(this.base + path, init), json = (await res.json()) as T & { error?: ApiErrorCode };
+      if (res.status === 401 && token && this.st.get("token") === token) this.onLost?.();
       return res.ok ? { ok: true, body: json } : { ok: false, error: json.error ?? "internal", body: json };
     } catch { return { ok: false, error: "offline", body: null }; }
   }
@@ -36,7 +39,10 @@ export class Api {
     return this.raw<T>(method, path, body);
   }
   async claimTransfer(code: string): Promise<ApiResult<{ token: string; accountId: string }>> {
-    const r = await this.raw<{ token: string; accountId: string }>("POST", "/v1/transfer/claim", { code });
+    // 답을 잃어버려도 같은 번호를 다시 넣으면 이어지도록 이 폰의 표시를 먼저 적어 둔다.
+    let claimer = this.st.get("claimer");
+    if (!claimer) this.st.set("claimer", (claimer = crypto.randomUUID()));
+    const r = await this.raw<{ token: string; accountId: string }>("POST", "/v1/transfer/claim", { code, claimer });
     if (r.ok) { this.st.set("account", r.body.accountId); this.st.set("token", r.body.token); }
     return r;
   }

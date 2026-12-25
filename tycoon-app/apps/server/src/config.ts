@@ -14,6 +14,6 @@ export function loadConfig(env: Record<string, string | undefined>) {
   return {
     port, databaseUrl: need("DATABASE_URL"), poolSize: Number(env["DB_POOL"] ?? 10), verifiers,
     origins: (env["CORS_ORIGINS"] ?? "http://localhost:5173").split(",").map((s) => s.trim()).filter(Boolean),
-    ipHeader: env["CLIENT_IP_HEADER"], internalKey: env["INTERNAL_KEY"],
+    ipHeader: env["CLIENT_IP_HEADER"] || undefined, proxyHops: Math.max(1, Number(env["TRUSTED_PROXY_HOPS"]) || 1), internalKey: env["INTERNAL_KEY"],
   };
 }

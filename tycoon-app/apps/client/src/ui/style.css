@@ -80,7 +80,7 @@ h2:focus{outline:none}
 .list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 15px 16px;display:flex;flex-direction:column;gap:13px;scrollbar-width:none;touch-action:pan-y}
 .list::-webkit-scrollbar{display:none}
 .row{flex:none;display:flex;align-items:center;gap:10px;min-height:72px;padding:8px 8px 9px 9px;background:var(--cream);box-shadow:var(--px)}
-.row .pic button{background:none}.row .pic{flex:none;display:flex;align-items:center;justify-content:center;width:50px;height:54px}
+.row .pic button{display:flex;align-items:center;justify-content:center;width:48px;height:54px;background:none}.row .pic{flex:none;display:flex;align-items:center;justify-content:center;width:50px;height:54px}
 .row .txt{flex:1;min-width:0}
 .row h3{font-size:18px;line-height:1.2}.row h3 small{margin-left:1px;font:600 14px/1 "NC Plex",sans-serif;color:var(--mute)}
 .row p{font-size:13.5px;line-height:1.36;color:var(--mute);white-space:pre-line}
@@ -124,14 +124,15 @@ nav .dot{right:max(0px,calc(50% - 34px));top:3px}
 @media(max-height:740px){:root{--hud:70px}
 .hud{flex-direction:row;gap:10px}.hud>*{display:contents}.region{flex:none;width:46px;padding:0;justify-content:center}.region>span:last-child,.money small,.hud .money .px{display:none}
 .money{order:1;padding:0 7px 0 9px;gap:5px}.money b{font-size:18px}.eggs{order:2;padding:0 8px 0 6px;gap:4px;font-size:18px}.tool{order:3;width:44px}
-.combo{top:calc(var(--hud) + env(safe-area-inset-top));padding:5px 8px 6px}.combo b{font-size:20px}.chip{top:auto;bottom:10px}
+.sign{top:50%;height:9%;font-size:22px}.combo{top:calc(var(--hud) + env(safe-area-inset-top));padding:5px 8px 6px}.combo b{font-size:20px}.chip{top:auto;bottom:10px}
 .skills{gap:11px}.skill{width:56px;height:54px;font-size:12px}.skill .px{zoom:.8}
 .panel{height:45%}.row{min-height:66px}.group{padding:4px 10px 9px}.want{height:46px}.wants{margin:6px 0 7px}}
 @media(max-width:380px) and (max-height:740px){.hud{gap:8px;padding-left:9px;padding-right:9px}.money b{font-size:16px}.money{padding:0 5px}}
 @media(max-width:350px){.buy{width:92px}.hud{gap:8px;padding-left:9px;padding-right:9px}.hud .region,.hud .money .px{display:none}.money b{font-size:16px}.toast{font-size:14px}}
-@media(max-width:350px){.goal .bar{display:none}}
+@media(max-width:370px){.goal .bar{display:none}}
 @media(prefers-reduced-motion:reduce){.hint,.toast{animation:none}.float.go{animation-duration:.6s}}
 .crop{display:block;width:50px;height:52px;overflow:hidden;position:relative}.crop .px{position:absolute;left:-1px;top:-2px}
 .eggcost{display:flex;align-items:center;gap:4px;font-size:20px}
 .list.serves-on{padding:0;overflow:hidden}.serves{min-height:0;height:100%}
 .ending-d h2{background:#3A2F5E;box-shadow:inset 0 4px 0 #5B4A8C}
+.line .btn[aria-disabled=true]{background:#E9DCC4;box-shadow:var(--px);color:#5E4531}

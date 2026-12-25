@@ -18,6 +18,8 @@ export interface Deps {
   origins: string[];
   /** 앞단 프록시가 넣어 주는 손님 IP 헤더 이름. 없으면 IP 제한은 모두 합쳐 센다. */
   ipHeader?: string | undefined;
+  /** 우리가 믿는 프록시 수. 헤더의 오른쪽에서 이만큼 센 값만 믿는다(왼쪽은 손님이 꾸며 넣을 수 있다). */
+  proxyHops?: number | undefined;
   /** 환불 알림을 넣는 내부 작업용 열쇠 */
   internalKey?: string | undefined;
   clock?: () => number;
@@ -56,19 +58,22 @@ export function createApp(deps: Deps) {
   };
   const text = (v: unknown, max: number): string => { if (typeof v !== "string" || !v || v.length > max) throw new ApiError("bad_request"); return v; };
   const key = (v: unknown): string => { if (typeof v !== "string" || !KEY.test(v)) throw new ApiError("bad_request"); return v; };
-  const ip = (c: { req: { header(n: string): string | undefined } }) => sha256((deps.ipHeader && c.req.header(deps.ipHeader)?.split(",")[0]?.trim()) || "all").slice(0, 24);
+  const ip = (c: { req: { header(n: string): string | undefined } }) => sha256((deps.ipHeader && c.req.header(deps.ipHeader)?.split(",").at(-(deps.proxyHops ?? 1))?.trim()) || "all").slice(0, 24);
+  // 틀린 열쇠를 쏟아붓는 IP는 그 1분 동안 DB까지 보내지 않는다.
+  const blocked = new Map<string, number>();
 
   app.get("/health", (c) => c.json({ ok: true }));
   app.get("/ready", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true }); });
   app.get("/v1/catalog", (c) => c.json({ items: ITEMS, products: PRODUCTS.filter((p) => !("hidden" in p)) }));
 
   app.post("/v1/accounts", async (c) => {
-    await limiter.hit(`new:${ip(c)}`, deps.ipHeader ? 20 : 2000, 3_600_000, clock());
+    await limiter.hit(`new:${ip(c)}`, deps.ipHeader ? 300 : 5000, 3_600_000, clock());
     return c.json(await createAccount(db), 201);
   });
   app.post("/v1/transfer/claim", async (c) => {
-    await limiter.hit(`transfer:${ip(c)}`, deps.ipHeader ? 10 : 200, 600_000, clock());
-    return c.json(await claimTransferCode(db, text((await body(c))["code"], 32), clock()));
+    await limiter.hit(`transfer:${ip(c)}`, deps.ipHeader ? 60 : 500, 600_000, clock());
+    const b = await body(c);
+    return c.json(await claimTransferCode(db, text(b["code"], 32), key(b["claimer"]), clock()));
   });
 
   // 스토어 환불 알림을 받는 작업(예: Google Pub/Sub 수신기)이 부른다. 앱에서는 부르지 않는다.
@@ -82,8 +87,17 @@ export function createApp(deps: Deps) {
   const me = new Hono<Env>();
   me.use(async (c, next) => {
     const token = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1];
+    const from = ip(c), now = clock();
+    if ((blocked.get(from) ?? 0) > now) throw new ApiError("rate_limited", { retryAfterMs: blocked.get(from)! - now });
     const accountId = token ? await accountForToken(db, token) : null;
-    if (!accountId) throw new ApiError("unauthorized");
+    if (!accountId) {
+      if (deps.ipHeader) try { await limiter.hit(`bad:${from}`, 60, 60_000, now); } catch (e) {
+        if (blocked.size > 10_000) blocked.clear();
+        blocked.set(from, (Math.floor(now / 60_000) + 1) * 60_000);
+        throw e;
+      }
+      throw new ApiError("unauthorized");
+    }
     await limiter.hit(`acct:${accountId}`, 120, 60_000, clock());
     c.set("accountId", accountId);
     await next();

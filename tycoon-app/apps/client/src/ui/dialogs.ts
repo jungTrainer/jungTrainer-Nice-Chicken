@@ -12,6 +12,8 @@ export class Dialogs {
   get open() { return !!this.current; }
   show(spec: Spec) { this.queue.push(spec); this.next(); }
   close() { this.current?.close(); }
+  /** 기다리는 창까지 모두 치운다. */
+  clear() { this.queue = []; this.close(); }
   private next() {
     const spec = this.current ? undefined : this.queue.shift();
     if (!spec) return;
