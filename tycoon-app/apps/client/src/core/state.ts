@@ -1,9 +1,15 @@
 import { MENUS, RESEARCH, STAFF, BALANCE, REGIONS, type MenuId, type ResearchId, type StaffId } from "./content.ts";
+import { CARDS, FUN, GUESTS, type CardId, type GuestId } from "./content-fun.ts";
 import type { Won } from "./money.ts";
 
 export const SAVE_VERSION = 1;
 
-export interface GroupOrder { wants: MenuId[]; step: number; missed: number; endsAt: number }
+export type GroupKind = "normal" | "memory" | "speed";
+/** hideAt: 외우는 주문을 가리는 때(0이면 가리지 않음) */
+export interface GroupOrder { kind: GroupKind; wants: MenuId[]; step: number; missed: number; hideAt: number; endsAt: number }
+/** got: 지금까지 담은 조각, hand: 그중 손으로 튀긴 조각, until: 떠나는 때(0이면 기다린다) */
+export interface GuestNow { id: GuestId; want: MenuId; need: number; got: number; hand: number; until: number }
+export interface Battle { index: number; startsAt: number; endsAt: number; points: number; goal: number }
 
 export interface GameState {
   v: typeof SAVE_VERSION;
@@ -43,9 +49,36 @@ export interface GameState {
   group: GroupOrder | null;
   groupsDone: number;
   legacy: number;
+  feverGauge: number;
+  feverUntil: number;
+  /** 지금 손님. 저장하지 않으며 다시 켜면 새 손님이 온다. */
+  guest: GuestNow | null;
+  guestAt: number;
+  /** 가족이 대신 튀기는 데 쌓인 시간 */
+  helpMs: number;
+  served: number;
+  /** 도감: 손님마다 직접 판 횟수 */
+  guests: Record<GuestId, number>;
+  spark: { from: number; until: number; x: number } | null;
+  sparkAt: number;
+  sparks: number;
+  hen: { from: number; until: number; hits: number } | null;
+  henAt: number;
+  hensCaught: number;
+  /** 이번 회차에 고른 비법과, 지금 고르는 중인 세 장 */
+  cards: CardId[];
+  offer: CardId[];
+  /** 이번 회차에 이긴 라이벌 수 */
+  rivals: number;
+  /** 지금까지 이긴 횟수(회차가 바뀌어도 남는다) */
+  trophies: number;
+  battle: Battle | null;
+  /** 지금 상대에게 연달아 진 횟수. 질수록 조금씩 쉬워진다. */
+  battleLosses: number;
   daily: { day: string; taps: number; upgrades: number; group: number };
   equip: { outfit: string; sign: string };
   sound: boolean;
+  music: boolean;
   rng: number;
   lastSeen: number;
   /** 이미 반영한 아이템 사용 번호. 연결이 끊겼다 다시 보내도 두 번 적용되지 않는다. */
@@ -65,8 +98,10 @@ export function newState(now: number, seed = 1): GameState {
     research: zero(RESEARCH), researching: null,
     rushUntil: 0, rushReadyAt: 0, jackpotArmed: false, jackpotReadyAt: 0, spatulaUntil: 0,
     groupAt: BALANCE.group.firstMs, group: null, groupsDone: 0,
-    legacy: 0, daily: { day: "", taps: 0, upgrades: 0, group: 0 },
-    equip: { outfit: "", sign: "" }, sound: true, rng: seed >>> 0 || 1, lastSeen: now, applied: [], credits: { time_fridge: 0, secret_note: 0, group_flyer: 0 },
+    legacy: 0, feverGauge: 0, feverUntil: 0, guest: null, guestAt: 0, helpMs: 0, served: 0, guests: zero(GUESTS),
+    spark: null, sparkAt: FUN.spark.firstMs, sparks: 0, hen: null, henAt: FUN.hen.firstMs, hensCaught: 0,
+    cards: [], offer: [], rivals: 0, trophies: 0, battle: null, battleLosses: 0, daily: { day: "", taps: 0, upgrades: 0, group: 0 },
+    equip: { outfit: "", sign: "" }, sound: true, music: true, rng: seed >>> 0 || 1, lastSeen: now, applied: [], credits: { time_fridge: 0, secret_note: 0, group_flyer: 0 },
   };
 }
 
@@ -76,7 +111,9 @@ export function inherit(s: GameState, now: number): GameState {
   return {
     ...next, createdAt: s.createdAt, earnedAll: s.earnedAll, taps: s.taps, playMs: s.playMs, bestCombo: s.bestCombo,
     research: s.research, researching: s.researching, groupAt: s.playMs + BALANCE.group.minMs, groupsDone: s.groupsDone,
-    legacy: s.legacy + 1, daily: s.daily, equip: s.equip, sound: s.sound, applied: s.applied, credits: s.credits, spatulaUntil: s.spatulaUntil,
+    legacy: s.legacy + 1, daily: s.daily, equip: s.equip, sound: s.sound, music: s.music, applied: s.applied, credits: s.credits,
+    guests: s.guests, served: s.served, sparks: s.sparks, hensCaught: s.hensCaught, trophies: s.trophies, guestAt: s.playMs, sparkAt: s.playMs + 5000, henAt: s.playMs + FUN.hen.firstMs,
+    spatulaUntil: s.spatulaUntil,
   };
 }
 
@@ -119,6 +156,17 @@ export function deserialize(text: string, now: number): GameState | null {
   if (Array.isArray(r["applied"])) base.applied = r["applied"].filter((x): x is string => typeof x === "string").slice(-200);
   const c = r["credits"] as Record<string, unknown> | undefined;
   for (const k of ["time_fridge", "secret_note", "group_flyer"] as const) base.credits[k] = Math.floor(num(c?.[k], 0, 999));
+  base.guests = levels(r["guests"], base.guests, 1_000_000_000);
+  const cards = (v: unknown) => (Array.isArray(v) ? [...new Set(v)].filter((x): x is CardId => CARDS.some((k) => k.id === x)) : []);
+  base.cards = cards(r["cards"]);
+  base.offer = cards(r["offer"]).filter((x) => !base.cards.includes(x)).slice(0, 3);
+  // 대결이 생기기 전의 저장: 이미 연 지점의 라이벌은 이긴 것으로 친다.
+  if (typeof r["rivals"] !== "number") base.trophies = base.rivals = base.regions - 1;
+  base.rivals = Math.min(base.regions, Math.floor(base.rivals));
+  base.trophies = Math.floor(Math.min(base.trophies, 10_000));
+  base.feverGauge = Math.min(base.feverGauge, FUN.fever.full - 1);
+  base.guest = null; base.spark = null; base.hen = null; base.battle = null; // 진행 중이던 장면은 새로 시작한다
+  for (const [key, first] of [["guestAt", 0], ["sparkAt", 5_000], ["henAt", FUN.hen.maxMs]] as const) base[key] = Math.min(base[key] || Infinity, base.playMs + first);
   base.group = null; // 진행 중이던 단체 주문은 이어 하지 않고 곧 새로 온다.
   base.groupAt = Math.min(base.groupAt, base.playMs + BALANCE.group.firstMs);
   if (!r["groupAt"]) base.groupAt = base.playMs + BALANCE.group.minMs;

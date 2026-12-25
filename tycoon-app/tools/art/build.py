@@ -4,6 +4,7 @@ import json, math, os, random, sys
 from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(__file__))
 from base import *  # noqa: F403  시안과 같은 붓을 그대로 쓴다
+import guests
 
 OUT = os.path.join(os.path.dirname(__file__), '../../apps/client/src/render')
 
@@ -258,6 +259,7 @@ def main():
            'egg': egg(), 'pot': pot(), 'family': family(), 'bag': shopbag(), 'fire': fire(), 'bolt': bolt(), 'heart': heart(), 'book': book(), 'check': check(), 'arrow': arrow(),
            'flask': flask(), 'cal': cal(), 'map': mapi(), 'gear': gear(), 'coin': coin(), 'star': star(), 'lock': lock(), 'gift': gift(), 'bars': bars(),
            'spark': spark(), 'piece_a': piece('#E08B24', '#F6B24C'), 'piece_b': piece('#C92C22', '#EE5A3C'), 'coin_s': smallcoin(), 'drop': drop()}
+    sp |= guests.sprites()
     for k in ('changnyeong', 'busan', 'seoul', 'japan', 'usa', 'mars'): sp['r_'+k] = tile(k)
     order = sorted(sp, key=lambda k: (-sp[k].height, k)); aw = 256; x = y = rowh = 1; pos = {}
     for k in order:

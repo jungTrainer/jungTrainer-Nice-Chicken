@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BALANCE as B, MENUS, REGIONS, STAFF } from "../src/core/content.ts";
+import { CARDS, FUN as F, GUESTS, RIVALS } from "../src/core/content-fun.ts";
 import * as E from "../src/core/engine.ts";
 import { fmtWon, geometric, ratio } from "../src/core/money.ts";
 import { deserialize, newState, serialize, type GameState } from "../src/core/state.ts";
@@ -169,22 +170,22 @@ describe("단체 주문", () => {
   const ready = () => rich((x) => { x.menus.yang = 1; });
   it("모두 맞히면 두 배 마무리 보상을 준다", () => {
     const s = ready();
-    E.startGroup(s, T0);
+    E.startGroup(s, T0, "normal");
     const unit = E.groupUnit(s, T0), before = s.money;
-    let end: E.GameEvent | null = null;
-    for (const w of [...s.group!.wants]) end = E.serveGroup(s, w, T0 + 100)!.end;
-    expect(end).toMatchObject({ type: "group_end", perfect: true, cleared: true });
+    let end: E.GameEvent[] = [];
+    for (const w of [...s.group!.wants]) end = E.serveGroup(s, w, T0 + 100)!.events;
+    expect(end[0]).toMatchObject({ type: "group_end", perfect: true, cleared: true });
     expect(s.money - before).toBe(unit * BigInt(5 * B.group.eachMult + 2 * B.group.clearMult));
     expect(s.daily.group).toBe(1);
     expect(s.groupAt).toBeGreaterThanOrEqual(s.playMs + B.group.minMs);
   });
   it("틀리면 시간이 줄고, 시간이 끝나면 마무리 보상이 없다", () => {
     const s = ready();
-    E.startGroup(s, T0);
+    E.startGroup(s, T0, "normal");
     const wrong = s.group!.wants[0] === "fried" ? "yang" : "fried";
     expect(E.serveGroup(s, wrong, T0 + 10)!.correct).toBe(false);
-    expect(s.group!.endsAt).toBe(T0 + B.group.timeMs - 1500);
-    expect(E.tick(s, 16, T0 + B.group.timeMs).events).toContainEqual({ type: "group_end", reward: 0n, perfect: false, cleared: false });
+    expect(s.group!.endsAt).toBe(T0 + B.group.kinds.normal.timeMs - 1500);
+    expect(E.tick(s, 16, T0 + B.group.kinds.normal.timeMs).events).toContainEqual({ type: "group_end", reward: 0n, perfect: false, cleared: false });
     expect(s.groupsDone).toBe(0);
   });
   it("메뉴가 하나뿐이면 오지 않고, 한 메뉴만 다섯 번 시키지 않는다", () => {
@@ -194,11 +195,13 @@ describe("단체 주문", () => {
 });
 
 describe("지점과 물려주기", () => {
-  it("이야기를 마치고 돈이 있어야 다음 지점을 연다", () => {
+  it("이야기를 마치고 라이벌을 이기고 돈이 있어야 다음 지점을 연다", () => {
     const s = rich();
     expect(E.openRegion(s)).toBe(false);
     s.regionEarned = REGIONS[0].goal;
     expect(E.tick(s, 16, T0 + 16).events).toContainEqual({ type: "story_done", region: 0 });
+    expect(E.openRegion(s)).toBe(false); // 라이벌을 아직 못 이겼다
+    s.rivals = 1;
     const before = E.pieceValue(s);
     expect(E.openRegion(s)).toBe(true);
     expect(E.pieceValue(s)).toBe(before * 4n);
@@ -209,6 +212,8 @@ describe("지점과 물려주기", () => {
     const s = rich((x) => { x.regions = 6; x.stories = 5; x.research.crispy = 4; x.equip.outfit = "outfit_hanbok"; });
     expect(E.handDown(s, T0)).toBeNull();
     s.stories = 6;
+    expect(E.handDown(s, T0)).toBeNull();
+    s.rivals = 6;
     const n = E.handDown(s, T0 + 5)!;
     expect(n).toMatchObject({ money: 0n, regions: 1, stories: 0, legacy: 1 });
     expect(n.research.crispy).toBe(4);
@@ -269,7 +274,7 @@ describe("저장", () => {
   it("저장하고 읽으면 같은 상태다", () => {
     const s = rich((x) => { x.menus.yang = 12; x.staff.ato = 3; x.researching = { id: "crispy", endsAt: T0 + 5000 }; });
     for (let i = 1; i < 200; i++) { E.tick(s, 50, T0 + i * 50); E.tap(s, T0 + i * 50); }
-    s.combo = 0; s.group = null;
+    s.combo = 0; s.group = null; s.guest = null; s.spark = null;
     expect(deserialize(serialize(s), T0 + 10_000_000)).toEqual(s);
   });
   it("깨졌거나 모르는 저장은 거절하고, 이상한 값은 되돌린다", () => {
@@ -282,5 +287,176 @@ describe("저장", () => {
     expect(s.regions).toBe(REGIONS.length);
     expect(s.researching).toBeNull();
     expect(() => E.tick(s, 16, T0)).not.toThrow();
+  });
+});
+
+/** 사람처럼 초당 tps번 누르며 ms 동안 지낸다. 황금 조각은 spark가 참일 때만 맞힌다. */
+function play(s: GameState, from: number, ms: number, tps: number, o: { spark?: boolean; until?: () => boolean } = {}) {
+  const seen: E.GameEvent[] = []; let now = from, wait = 0;
+  for (; now < from + ms && !o.until?.(); ) {
+    now += 20; seen.push(...E.tick(s, 20, now).events); wait += 20;
+    if (tps && wait >= 1000 / tps) { wait = 0; const r = E.tap(s, now, !!o.spark && !!s.spark && now > s.spark.from + 350); if (r) seen.push(...r.events); }
+  }
+  return { seen, now };
+}
+const quiet = (s: GameState) => { s.sparkAt = s.henAt = s.groupAt = s.guestAt = Infinity; };
+
+describe("손님과 도감", () => {
+  it("첫 손님은 열 번 튀기면 팁을 주고 도감에 오르며, 버는 돈이 1% 늘어난다", () => {
+    const s = fresh(), { seen } = play(s, T0, 6000, 5, { until: () => s.served > 0 });
+    expect(seen).toContainEqual({ type: "guest_done", id: "farmer", won: 15_000n, byHand: true, first: true, star: false });
+    expect(s.guests.farmer).toBe(1);
+    expect(E.pieceValue(s)).toBe(1_515n);
+  });
+  it("손을 떼고 있으면 가족이 대신 팔지만 팁과 도감은 늘지 않는다", () => {
+    const s = fresh(); s.menus.yang = 1; s.staff.neighbor = 1; s.groupAt = Infinity;
+    play(s, T0, 60_000, 0);
+    expect(s.served).toBeGreaterThan(2);
+    expect(E.dexTotal(s)).toBe(0);
+    const only = fresh(); play(only, T0, 60_000, 0); expect(only.served).toBe(0);
+  });
+  it("특별한 손님은 누르고 있을 때만 오고, 늦으면 돌아간다", () => {
+    const idle = rich((x) => { x.menus.yang = 1; x.staff.neighbor = 1; x.regions = 6; x.groupAt = Infinity; });
+    const a = play(idle, T0, 900_000, 0).seen.filter((e) => e.type === "guest_come") as { id: string }[];
+    expect(a.length).toBeGreaterThan(30);
+    expect(a.every((e) => GUESTS.find((g) => g.id === e.id)!.tier === "common")).toBe(true);
+    const s = fresh(); quiet(s);
+    s.guest = { id: "ibis", want: "fried", need: 22, got: 0, hand: 0, until: T0 + 20_000 };
+    expect(E.tick(s, 16, T0 + 20_000).events).toContainEqual({ type: "guest_left", id: "ibis" });
+    expect(s.guests.ibis).toBe(0);
+  });
+  it("별은 1·20·100번에 하나씩이고, 한 지점을 다 모은 것을 안다", () => {
+    expect([0, 1, 19, 20, 99, 100, 5000].map(E.dexStars)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+    const s = fresh();
+    for (const g of GUESTS.filter((x) => x.region === 0)) { expect(E.dexComplete(s, 0)).toBe(false); s.guests[g.id] = 1; }
+    expect(E.dexComplete(s, 0)).toBe(true); expect(E.dexComplete(s, 1)).toBe(false);
+  });
+  it("지점마다 손님이 넷이고 평범 둘·특별 하나·귀한 하나다", () => {
+    REGIONS.forEach((_, i) => expect(GUESTS.filter((g) => g.region === i).map((g) => g.tier)).toEqual(["common", "common", "rare", "star"]));
+  });
+});
+
+describe("황금 조각과 피버", () => {
+  it("황금 조각은 제때 눌러야 20배이고, 놓쳐도 손해는 없다", () => {
+    const s = fresh(); quiet(s); s.guests.farmer = 0;
+    const base = E.tap(s, T0)!.won;
+    expect(E.tap(s, T0 + 10, true)!.won).toBe(base); // 조각이 없으면 보통 누르기
+    s.spark = { from: T0 + 20, until: T0 + 20 + F.spark.lifeMs, x: 0.5 };
+    const r = E.tap(s, T0 + 500, true)!;
+    expect(r).toMatchObject({ spark: true, won: base * 20n });
+    expect(s.spark).toBeNull(); expect(s.sparks).toBe(1);
+    s.spark = { from: T0 + 600, until: T0 + 700, x: 0.5 };
+    expect(E.tap(s, T0 + 700, true)!.spark).toBe(false);
+  });
+  it("150번 누르면 피버가 켜져 10초 동안 5배가 되고 꺼진다", () => {
+    const s = fresh(); quiet(s);
+    let now = T0, ev: E.GameEvent[] = [];
+    for (let i = 0; i < 150; i++) { now += 100; E.tick(s, 100, now); ev = E.tap(s, now)!.events; }
+    expect(ev).toContainEqual({ type: "fever_start" });
+    s.combo = 0;
+    expect(E.tap(s, now)!.won).toBe(7_500n);
+    expect(E.tick(s, 16, now + F.fever.ms).events).toContainEqual({ type: "fever_end" });
+    s.combo = 0;
+    expect(E.tap(s, now + F.fever.ms)!.won).toBe(1_500n);
+  });
+});
+
+describe("황금닭", () => {
+  it("다섯 번 맞히면 큰 보상과 피버를 주고, 놓치면 다시 온다", () => {
+    const s = fresh(); quiet(s); s.comboAt = T0; s.henAt = 0;
+    expect(E.tick(s, 16, T0 + 16).events).toContainEqual({ type: "hen_come" });
+    for (let i = 1; i < 5; i++) expect(E.hitHen(s, T0 + 100 * i)!.caught).toBe(false);
+    const last = E.hitHen(s, T0 + 600)!;
+    expect(last.caught).toBe(true); expect(last.events).toContainEqual({ type: "fever_start" });
+    expect(last.won).toBeGreaterThan(60_000n); expect(s.hen).toBeNull(); expect(s.hensCaught).toBe(1);
+    s.henAt = 0; s.comboAt = T0 + 1000; E.tick(s, 16, T0 + 1000);
+    expect(E.tick(s, 16, T0 + 1000 + F.hen.lifeMs).events).toContainEqual({ type: "hen_gone" });
+    expect(s.henAt).toBeGreaterThan(s.playMs);
+  });
+  it("자리를 비우면 오지 않고, 1초 20번 제한도 지킨다", () => {
+    const s = fresh(); quiet(s); s.henAt = 0;
+    expect(play(s, T0, 60_000, 0).seen.some((e) => e.type === "hen_come")).toBe(false);
+    s.hen = { from: T0, until: T0 + 8000, hits: -1000 }; s.tapBudget = 3;
+    expect([1, 2, 3, 4].map(() => !!E.hitHen(s, T0 + 1))).toEqual([true, true, true, false]);
+  });
+});
+
+describe("비법 카드", () => {
+  it("세 번째 메뉴를 열면 서로 다른 세 장이 나오고, 하나만 고를 수 있다", () => {
+    const s = rich((x) => { x.menus.yang = x.menus.soy_hot = 1; });
+    expect(E.tick(s, 16, T0 + 16).events).toContainEqual({ type: "card_offer" });
+    const [a, b, c] = s.offer; expect(new Set([a, b, c]).size).toBe(3);
+    const other = CARDS.find((x) => !s.offer.includes(x.id))!.id;
+    expect(E.pickCard(s, other)).toBe(false);
+    const back = deserialize(serialize(s), T0)!; expect(back.offer).toEqual(s.offer); // 껐다 켜도 같은 세 장
+    expect(E.pickCard(s, a!)).toBe(true); expect(E.pickCard(s, b!)).toBe(false);
+    expect(E.tick(s, 16, T0 + 32).events.some((e) => e.type === "card_offer")).toBe(false);
+    s.regions = 2; E.tick(s, 16, T0 + 48); expect(s.offer).toHaveLength(3); expect(s.offer).not.toContain(a);
+  });
+  it("카드는 적힌 대로 힘을 낸다", () => {
+    const mk = (...cards: GameState["cards"]) => rich((x) => { x.menus.yang = x.menus.soy_hot = 1; x.staff.neighbor = 3; x.cards = cards; quiet(x); });
+    expect(E.tapValue(mk("strong_arm"), T0)).toBe(E.tapValue(mk(), T0) * 2n);
+    expect(E.autoPerSec(mk("quick_family"))).toBe(E.autoPerSec(mk()) * 2n);
+    expect(E.quote(mk("bargain"), { kind: "menu", id: "yang" }, 1).cost).toBe((E.quote(mk(), { kind: "menu", id: "yang" }, 1).cost * 3n) / 4n);
+    expect(E.offline(mk("night_shift"), T0 + 3_600_000)!.won).toBe(E.offline(mk(), T0 + 3_600_000)!.won * 2n);
+    const st = mk("scholar"); E.startResearch(st, "crispy", T0); expect(st.researching!.endsAt).toBe(T0 + 60_000);
+  });
+});
+
+describe("라이벌 대결", () => {
+  const ready = (i = 0) => rich((x) => { x.stories = x.regions = i + 1; x.rivals = i; x.cards = CARDS.slice(0, i).map((c) => c.id); x.groupAt = Infinity; });
+  it("이야기를 마쳐야 도전장이 온다", () => { const s = rich(); expect(E.rivalReady(s)).toBe(false); expect(E.startBattle(s, T0)).toBe(false); });
+  it("초읽기 동안 누른 것은 세지 않고, 먼저 채우면 이긴다", () => {
+    const s = ready(); E.startBattle(s, T0);
+    E.tap(s, T0 + 1000); expect(s.battle!.points).toBe(0);
+    const { seen } = play(s, T0, 40_000, 5, { spark: true, until: () => !s.battle });
+    expect(seen.find((e) => e.type === "battle_end")).toMatchObject({ index: 0, won: true });
+    expect(s).toMatchObject({ rivals: 1, trophies: 1, battle: null }); expect(E.rivalReady(s)).toBe(false);
+  });
+  it("가만히 있으면 지고, 질수록 쉬워지지만 끝없이 쉬워지지는 않는다", () => {
+    const s = ready(), goals: number[] = [];
+    for (let i = 0; i < 12; i++) { const t = T0 + i * 100_000; E.startBattle(s, t); goals.push(s.battle!.goal); expect(play(s, t, 40_000, 0, { until: () => !s.battle }).seen).toContainEqual({ type: "battle_end", index: 0, won: false, reward: 0n }); }
+    expect(goals[1]!).toBeLessThan(goals[0]!); expect(goals.at(-1)).toBe(Math.round(RIVALS[0]!.goal * 1000 * F.battle.minEase)); expect(s.rivals).toBe(0);
+  });
+  it("여섯 상대 모두 1초에 네 번 누르고 황금 조각을 노리면 이길 수 있다", () => {
+    RIVALS.forEach((_, i) => { const s = ready(i); let tries = 0; while (s.rivals === i && tries < 6) { tries++; const t = T0 + tries * 100_000; E.startBattle(s, t); play(s, t, 40_000, 4, { spark: true, until: () => !s.battle }); } expect(s.rivals, `상대 ${i}`).toBe(i + 1); expect(tries).toBeLessThanOrEqual(4); });
+  });
+  it("대결 중에는 손님·단체 주문·황금닭이 끼어들지 않는다", () => {
+    const s = ready(); s.menus.yang = 1; s.groupAt = s.henAt = 0; E.startBattle(s, T0);
+    const { seen } = play(s, T0, 20_000, 2);
+    expect(seen.some((e) => ["group_start", "guest_come", "hen_come"].includes(e.type))).toBe(false);
+  });
+  it("창을 여는 동안 시간이 멈추고, 앱을 끄면 진 것으로 치지 않는다", () => {
+    const s = ready(); E.startBattle(s, T0); const end = s.battle!.endsAt;
+    E.holdTimers(s, 5000); expect(s.battle!.endsAt).toBe(end + 5000);
+    const back = deserialize(serialize(s), T0 + 9000)!; expect(back.battle).toBeNull(); expect(back.battleLosses).toBe(0); expect(E.rivalReady(back)).toBe(true);
+  });
+});
+
+describe("세 가지 단체 주문", () => {
+  const ready = () => rich((x) => { x.menus.yang = x.menus.soy_hot = 1; });
+  it("순서 외우기는 3.5초 뒤 가려지고 보상이 두 배다", () => {
+    const s = ready(); E.startGroup(s, T0, "memory");
+    expect(E.orderVisible(s, 0, T0 + 3000)).toBe(true); expect(E.orderVisible(s, 0, T0 + 3600)).toBe(false);
+    const n = ready(); E.startGroup(n, T0, "normal"); const unit = E.groupUnit(s, T0), m = s.money;
+    for (const w of [...s.group!.wants]) E.serveGroup(s, w, T0 + 4000);
+    expect(s.money - m).toBeGreaterThanOrEqual(unit * BigInt(2 * (5 * B.group.eachMult + 2 * B.group.clearMult)) - 10n);
+  });
+  it("빨리빨리는 아홉 개이고 15초다", () => { const s = ready(); E.startGroup(s, T0, "speed"); expect(s.group!.wants).toHaveLength(9); expect(s.group!.endsAt).toBe(T0 + 15_000); });
+});
+
+describe("옛 저장", () => {
+  it("재미 요소가 없던 저장도 그대로 이어진다", () => {
+    const old = JSON.parse(serialize(rich((x) => { x.regions = 3; x.stories = 2; x.menus.yang = 9; }))) as Record<string, unknown>;
+    for (const k of ["feverGauge", "feverUntil", "guest", "guestAt", "guests", "spark", "sparkAt", "sparks", "hen", "henAt", "hensCaught", "cards", "offer", "rivals", "trophies", "battle", "battleLosses", "music", "served", "helpMs"]) delete old[k];
+    const s = deserialize(JSON.stringify(old), T0)!;
+    expect(s).toMatchObject({ regions: 3, rivals: 2, trophies: 2, cards: [], battle: null, music: true });
+    expect(() => play(s, T0, 30_000, 5)).not.toThrow();
+  });
+  it("이상한 값이 들어와도 되돌린다", () => {
+    const s = deserialize(JSON.stringify({ v: 1, guests: { farmer: -3, nope: 9 }, cards: ["strong_arm", "strong_arm", "hack"], offer: ["hack"], rivals: 99, trophies: -1, feverUntil: 1e18, feverGauge: 1e9 }), T0)!;
+    expect(s.guests.farmer).toBe(0); expect(s.cards).toEqual(["strong_arm"]); expect(s.offer).toEqual([]); expect(s.rivals).toBeLessThanOrEqual(s.regions); expect(s.trophies).toBe(0);
+    E.clampTimers(s, T0);
+    expect(s.feverUntil).toBeLessThanOrEqual(T0 + 60_000); expect(s.feverGauge).toBeLessThanOrEqual(F.fever.full);
   });
 });

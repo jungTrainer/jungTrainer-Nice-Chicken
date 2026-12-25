@@ -29,7 +29,7 @@ export class Dialogs {
       try { if ((await a.run?.()) !== false) close(); } finally { busy = false; }
     } }));
     const title = h("h2", { id, text: spec.title, tabindex: "-1" });
-    const box = h("div", { class: `dialog ${spec.class ?? ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": id }, title, h("div", { class: "dialog-body" }, ...spec.body), h("div", { class: "actions" }, ...buttons));
+    const box = h("div", { class: `dialog ${spec.class ?? ""}`, role: "dialog", "aria-modal": "true", "aria-labelledby": id }, title, h("div", { class: "dialog-body" }, ...spec.body), buttons.length ? h("div", { class: "actions" }, ...buttons) : null);
     const dim = h("div", { class: "dim" }, box);
     dim.addEventListener("pointerdown", (e) => { if (e.target === dim && !spec.firm) close(); });
     const onKey = (e: KeyboardEvent) => {

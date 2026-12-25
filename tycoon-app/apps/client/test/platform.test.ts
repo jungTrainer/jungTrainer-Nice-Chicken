@@ -7,6 +7,7 @@ import { dbLimiter } from "../../server/src/limits.ts";
 import { mockVerifier } from "../../server/src/purchases.ts";
 import { testDb } from "../../server/test/helpers.ts";
 import { josa } from "../src/ui/game.ts";
+import { GUESTS, RIVALS } from "../src/core/content-fun.ts";
 import { hasSprite } from "../src/render/sprites.ts";
 import { MENUS, REGIONS, STAFF } from "../src/core/content.ts";
 import { Api } from "../src/platform/api.ts";
@@ -157,7 +158,7 @@ describe("서버 저장", () => {
 
 describe("그림과 말", () => {
   it("모든 메뉴·가족·지점·아이템에 그림이 있다", () => {
-    const need = [...MENUS.map((m) => `m_${m.id}`), ...STAFF.map((s) => `s_${s.id}`), ...REGIONS.map((r) => `r_${r.id}`),
+    const need = [...MENUS.map((m) => `m_${m.id}`), ...STAFF.map((s) => `s_${s.id}`), ...REGIONS.map((r) => `r_${r.id}`), ...GUESTS.map((g) => `g_${g.id}`), ...RIVALS.map((r) => `v_${r.id}`), "hen_0", "hen_1", "gold", "trophy", "scroll", "swords", "fist", "smile",
       ...ITEMS.flatMap((i) => (i.kind === "outfit" ? ["idle", "blink", "up", "happy"].map((p) => `rooster_${i.id.replace("outfit_", "")}_${p}`) : [`i_${i.id}`]))];
     expect(need.filter((n) => !hasSprite(n))).toEqual([]);
   });

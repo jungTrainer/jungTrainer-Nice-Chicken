@@ -69,6 +69,7 @@ export type DailyId = keyof typeof DAILY_REWARDS;
 /** 계정마다 한 번씩 받는 보상. */
 export const ONCE_REWARDS = {
   story_changnyeong: 10, story_busan: 10, story_seoul: 10, story_japan: 10, story_usa: 10, story_mars: 10, ending: 50,
+  dex_changnyeong: 10, dex_busan: 10, dex_seoul: 10, dex_japan: 10, dex_usa: 10, dex_mars: 10,
 } as const;
 export type OnceId = keyof typeof ONCE_REWARDS;
 

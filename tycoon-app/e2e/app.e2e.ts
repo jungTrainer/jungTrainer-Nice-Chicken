@@ -40,7 +40,7 @@ async function open(url: string, opts: { width?: number; height?: number; init?:
   await p.goto(url); await p.waitForSelector("canvas"); await p.waitForFunction("window.game");
   return { ctx, p, errors };
 }
-const closeAll = async (p: Page) => { for (let i = 0; i < 6 && (await p.$(".dim")); i++) await p.click(".dim .actions .btn:last-child"); };
+const closeAll = async (p: Page) => { for (let i = 0; i < 6 && (await p.$(".dim")); i++) await p.click((await p.$(".dim button.card")) ? ".dim button.card" : ".dim .actions .btn:last-child"); };
 const money = (p: Page) => game(p, (g) => String(g.s.money)).then(BigInt);
 
 test("처음 켜면 이야기 → 누르면 바로 돈이 오르고, 새로고침해도 남는다", async () => {
@@ -48,10 +48,10 @@ test("처음 켜면 이야기 → 누르면 바로 돈이 오르고, 새로고�
   assert.equal(await p.textContent(".dialog h2"), "나이스치킨 타이쿤");
   await closeAll(p);
   for (let i = 0; i < 10; i++) { await p.touchscreen.tap(180, 300); await p.waitForTimeout(60); }
-  assert.equal(await money(p), 15_000n);
-  assert.match((await p.textContent(".money b"))!, /1.5만원/);
+  assert.equal(await money(p), 30_000n, "열 번 값 1만5천원과 첫 손님 팁 1만5천원");
+  assert.match((await p.textContent(".money b"))!, /3만원/);
   await p.reload(); await p.waitForFunction("window.game");
-  assert.equal(await money(p), 15_000n);
+  assert.equal(await money(p), 30_000n);
   assert.equal(await p.$(".dim"), null, "다시 켰을 때 첫 이야기가 또 나오지 않는다");
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -111,6 +111,76 @@ test("단체 주문: 메뉴판이 바뀌고, 맞히면 보상, 끝나면 원래 
   await p.waitForSelector(".amount");
   assert.equal(await p.locator(".serve").count(), 0);
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+/** 도화지 칸(130×160)을 화면 좌표로 바꿔 누른다. */
+const tapUnit = async (p: Page, x: number, y: number) => { const b = (await p.locator(".stage").boundingBox())!; await p.touchscreen.tap(b.x + (x / 130) * b.width, b.y + (y / 160) * b.height); };
+
+test("손님: 열 번 튀기면 도감에 오르고, 도감에서 볼 수 있다", async () => {
+  const { ctx, p, errors } = await open(demoUrl); await closeAll(p);
+  for (let i = 0; i < 10; i++) { await p.touchscreen.tap(180, 300); await p.waitForTimeout(60); }
+  await p.waitForSelector(".toast:has-text('마늘밭 이장님')");
+  await p.click("nav button:has-text('지점')"); await p.locator(".row", { hasText: "손님 도감" }).locator(".buy").tap();
+  assert.equal(await p.locator(".dex-cell").count(), 24); assert.equal(await p.locator(".dex-cell.unknown").count(), 23);
+  await p.locator(".dex-cell").first().tap(); assert.match((await p.textContent(".dex-info"))!, /마늘밭 이장님/);
+  await p.locator(".dex-cell").nth(3).tap(); assert.match((await p.textContent(".dex-info"))!, /\?\?\?/, "못 만난 손님의 이름은 숨긴다");
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test("황금 조각과 황금닭은 그 자리를 눌러야 맞는다", async () => {
+  for (const height of [844, 568]) {
+    const { ctx, p } = await open(demoUrl, { height, width: height === 568 ? 320 : 390 }); await closeAll(p);
+    // 조각과 닭을 제자리에 세워 두고, 그림이 있는 곳과 없는 곳을 눌러 본다.
+    await game(p, (g) => { g.s.sparkAt = g.s.henAt = 1e12; g.s.guestAt = 1e12; g.s.guest = null; const n = Date.now(); g.s.spark = { from: n - 5000, until: n + 5000, x: 0.86 }; });
+    await tapUnit(p, 30, 125); assert.equal(await game(p, (g) => g.s.sparks), 0, "빗나가면 보통 누르기");
+    await tapUnit(p, 94, 96); assert.equal(await game(p, (g) => g.s.sparks), 1, `황금 조각을 맞힘 (${height})`);
+    await game(p, (g) => { const n = Date.now(); g.s.hen = { from: n - 22_500, until: n + 77_500, hits: 0 }; });
+    await tapUnit(p, 110, 100); assert.equal(await game(p, (g) => g.s.hen.hits), 0);
+    for (let i = 0; i < 8 && (await game(p, (g) => !!g.s.hen)); i++) { const [x, y] = await game(p, (g) => { const h = g.s.hen, at = (Date.now() - h.from) / (h.until - h.from); return [-8 + (at / 0.45) * 112 + Math.sin(h.hits * 2.1) * 6 + 15, 138]; }); await tapUnit(p, x!, y!); }
+    assert.equal(await game(p, (g) => g.s.hensCaught), 1); assert.ok(await game(p, (g) => g.s.feverUntil > Date.now()), "잡으면 피버");
+    await ctx.close();
+  }
+});
+
+test("비법은 세 장 중 하나를 골라야 닫히고, 껐다 켜도 같은 세 장이다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p);
+  await game(p, (g) => { g.s.taps = 1; g.s.menus.yang = g.s.menus.soy_hot = 1; });
+  await p.waitForSelector("button.card"); assert.equal(await p.locator("button.card").count(), 3);
+  const first = await p.locator(".card b").allTextContents();
+  await p.keyboard.press("Escape"); await p.touchscreen.tap(195, 20); assert.equal(await p.locator("button.card").count(), 3);
+  await game(p, (g) => g.save()); await p.reload(); await p.waitForSelector("button.card");
+  assert.deepEqual(await p.locator(".card b").allTextContents(), first);
+  await p.locator("button.card").nth(1).tap(); assert.equal(await p.$(".dim"), null);
+  assert.equal(await game(p, (g) => g.s.cards.length), 1);
+  await ctx.close();
+});
+
+test("라이벌: 초읽기 → 대결 → 이기면 지점을 열 수 있고, 지면 다시 할 수 있다", async () => {
+  const { ctx, p, errors } = await open(demoUrl); await closeAll(p);
+  await game(p, (g) => { g.s.menus.yang = 5; g.s.stories = 1; g.s.money = 10n ** 12n; g.s.groupAt = 1e12; });
+  await p.click("nav button:has-text('지점')"); await p.locator(".row", { hasText: "부산" }).locator(".buy").first().tap({ force: true });
+  assert.match((await p.textContent(".toast"))!, /꽥사장을 먼저 이겨야/);
+  await p.click(".buy.red"); await p.click("text=대결 시작"); await p.waitForSelector(".battle:not([hidden])");
+  await p.touchscreen.tap(180, 330); assert.equal(await game(p, (g) => g.s.battle.points), 0, "초읽기 중에는 세지 않는다");
+  await game(p, (g) => { g.s.battle.startsAt = Date.now() - 29_000; g.s.battle.endsAt = Date.now() + 200; });
+  await p.waitForSelector("text=아깝다!"); assert.equal(await game(p, (g) => g.s.rivals), 0);
+  await p.click("text=다시 하기"); await game(p, (g) => { g.s.battle.startsAt = Date.now() - 100; g.s.battle.points = g.s.battle.goal - 2000; });
+  for (let i = 0; i < 3; i++) await p.touchscreen.tap(180, 330);
+  await p.waitForSelector("text=꽥사장에게 이겼어요!"); await p.click("text=좋아요");
+  assert.equal(await game(p, (g) => g.s.trophies), 1);
+  await p.locator(".row", { hasText: "부산" }).locator(".buy").first().tap(); await closeAll(p);
+  assert.equal(await game(p, (g) => g.s.regions), 2);
+  await game(p, (g) => { g.s.stories = 2; g.s.cards = ["strong_arm", "bargain"]; g.s.offer = []; g.battle(); g.pause(); g.resume(); });
+  assert.equal(await game(p, (g) => g.s.battle), null, "앱을 내리면 대결을 멈춘다"); assert.equal(await game(p, (g) => g.s.battleLosses), 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test("음악은 효과음과 따로 끌 수 있고 기억한다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p);
+  await p.click('[aria-label="설정"]'); await p.locator(".line", { hasText: "음악" }).locator(".btn").tap();
+  assert.equal(await game(p, (g) => g.s.music), false); assert.equal(await game(p, (g) => g.s.sound), true);
+  await p.reload(); await p.waitForFunction("window.game"); assert.equal(await game(p, (g) => g.d.sound.music), false);
+  await ctx.close();
 });
 
 test("황금알: 할 일 보상 → 사기 → 쓰기 → 옷 입기까지 이어진다", async () => {
@@ -179,12 +249,18 @@ test("키보드와 화면 낭독기로도 할 수 있다", async () => {
 test("작은 화면과 큰 글자 단위에서도 글자가 칸을 넘지 않는다", async () => {
   for (const [width, height] of [[320, 568], [360, 640], [390, 664], [412, 915], [768, 1024]] as const) {
     const { ctx, p } = await open(demoUrl, { width, height }); await closeAll(p);
-    await game(p, (g) => { for (const k in g.s.menus) g.s.menus[k] = 333; for (const k in g.s.staff) g.s.staff[k] = 111; g.s.fryer = 77; g.s.regions = 6; g.s.stories = 6; g.s.legacy = 9; g.s.money = 9_999n * 10n ** 32n; g.d.wallet.demoGrant({ eggs: 12_345 }, "x"); g.refresh(true); });
+    await game(p, (g) => { for (const k in g.s.menus) g.s.menus[k] = 333; g.s.cards = ["strong_arm", "bargain", "famous", "big_tip", "scholar", "long_combo"]; g.s.rivals = 5; for (const k in g.s.staff) g.s.staff[k] = 111; g.s.fryer = 77; g.s.regions = 6; g.s.stories = 6; g.s.legacy = 9; g.s.money = 9_999n * 10n ** 32n; g.d.wallet.demoGrant({ eggs: 12_345 }, "x"); g.refresh(true); });
     for (const tab of ["메뉴판", "가족", "연구", "지점", "상점"]) {
       await p.click(`nav button:has-text('${tab}')`);
       const over = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>(".money b,.eggs b,h3,.row p,.buy,.skill,nav button")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
       assert.deepEqual(over, [], `${width}x${height} ${tab}`);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("app")!.scrollHeight <= innerHeight + 1), `${width}x${height} ${tab} 화면이 넘침`);
+    }
+    await game(p, (g) => { let i = 0; for (const k in g.s.guests) g.s.guests[k] = [120, 3, 22, 1][i++ % 4]; g.go("region"); });
+    for (const [open, close] of [[".row:has-text('손님 도감') .buy", ".dim .btn"], [".row:has-text('내 비법') .buy", ".dim .btn"], [".buy.red", ".dim .btn"]] as const) {
+      await p.click(open); await p.waitForSelector(".dim");
+      const bad = await p.evaluate(() => { const d = document.querySelector(".dialog")!.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>(".dialog h2,.dialog h3,.dialog p,.dialog span,.dialog .btn")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent).concat(d.top < 0 || d.bottom > innerHeight || d.right > innerWidth ? ["창이 화면을 벗어남"] : []); });
+      assert.deepEqual(bad, [], `${width}x${height} ${open}`); await p.click(close);
     }
     await ctx.close();
   }
@@ -192,7 +268,7 @@ test("작은 화면과 큰 글자 단위에서도 글자가 칸을 넘지 않는
 
 test("느린 폰(4배 느리게)에서도 부드럽다", async () => {
   const { ctx, p } = await open(demoUrl), cdp = await ctx.newCDPSession(p); await closeAll(p);
-  await game(p, (g) => { for (const k in g.s.menus) g.s.menus[k] = 50; for (const k in g.s.staff) g.s.staff[k] = 50; g.s.regions = 6; g.refresh(true); g.rush(); });
+  await game(p, (g) => { for (const k in g.s.menus) g.s.menus[k] = 50; g.s.cards = Array(6).fill("strong_arm"); for (const k in g.s.staff) g.s.staff[k] = 50; g.s.regions = 6; g.refresh(true); g.rush(); });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const gaps = await p.evaluate(() => new Promise<number[]>((ok) => { const a: number[] = []; let last = performance.now(); const end = last + 3000; const f = (t: number) => { a.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else ok(a.slice(5)); }; requestAnimationFrame(f); const s = document.querySelector(".tap")!; const i = setInterval(() => { s.dispatchEvent(new PointerEvent("pointerdown", { clientX: 180, clientY: 300, button: 0 })); if (performance.now() > end) clearInterval(i); }, 120); }));
   gaps.sort((a, b) => a - b); const p95 = gaps[Math.floor(gaps.length * 0.95)]!, avg = gaps.reduce((a, b) => a + b) / gaps.length;
