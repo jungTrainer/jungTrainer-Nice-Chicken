@@ -15,7 +15,7 @@ export interface ShopItem {
 }
 
 export const ITEMS = [
-  { id: "golden_spatula", kind: "consumable", name: "황금 뒤집개", desc: "30분 동안 누를 때 버는 돈 3배", eggs: 20 },
+  { id: "golden_spatula", kind: "consumable", name: "황금 뒤집개", desc: "30분 동안 직접 튀긴 돈 3배", eggs: 20 },
   { id: "time_fridge", kind: "consumable", name: "타임머신 냉장고", desc: "가족이 2시간 동안 벌 돈 바로 받기", eggs: 30 },
   { id: "secret_note", kind: "consumable", name: "비법 노트", desc: "진행 중인 연구 1개 바로 완료", eggs: 15 },
   { id: "group_flyer", kind: "consumable", name: "단체 주문 전단지", desc: "단체 주문 1번 바로 부르기", eggs: 10 },

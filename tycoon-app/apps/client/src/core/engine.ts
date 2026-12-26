@@ -2,13 +2,18 @@
 import { kstDay, type DailyId } from "@nice/shared";
 import { BALANCE as B, MENUS, REGIONS, RESEARCH, RESEARCH_MAX, RESEARCH_MENU_INDEX, RESEARCH_TIME_GROWTH, STAFF, STAFF_PERK_LEVEL, type MenuId, type ResearchId, type StaffId } from "./content.ts";
 import { FUN as F } from "./content-fun.ts";
+import { COOK, FRY as R, PANTRY, RIDE, type IngId } from "./content-play.ts";
+import { fryTick, quality, reload, resting, simmer, vatsOpen, type FryEvent, type Quality } from "./fry.ts";
+import { addIngredient, fxPermille, giftRegion } from "./sauce.ts";
 import { PM, autoMicroPerSec, autoPerSec, comboPermille, comboWindow, doublings, earn, fryerCost, groupUnit, hasCard, hasPerk, menuCost, pm, rand, staffCost, tapValue } from "./calc.ts";
-import { addFever, feverMult, funTap, funTick, holdDuringGroup, sparkLive, sparkMult, type FunEvent } from "./fun.ts";
+import { addFever, battleOn, battlePoints, feed, feverMult, funTick, holdDuringGroup, sparkLive, sparkMult, type FunEvent } from "./fun.ts";
 import { geometric, type Won } from "./money.ts";
 import { inherit, type GameState, type GroupKind } from "./state.ts";
 
 export * from "./calc.ts";
 export * from "./fun.ts";
+export * from "./fry.ts";
+export * from "./sauce.ts";
 
 export type BuyTarget = { kind: "menu"; id: MenuId } | { kind: "staff"; id: StaffId } | { kind: "fryer" };
 export function levelOf(s: GameState, t: BuyTarget): number {
@@ -45,34 +50,81 @@ export function quote(s: GameState, t: BuyTarget, want: number): { count: number
 export type GameEvent =
   | { type: "menu_open"; id: MenuId } | { type: "staff_join"; id: StaffId } | { type: "staff_story"; id: StaffId } | { type: "staff_perk"; id: StaffId }
   | { type: "milestone"; level: number } | { type: "group_start" } | { type: "group_end"; reward: Won; perfect: boolean; cleared: boolean }
-  | { type: "story_done"; region: number } | { type: "research_done"; id: ResearchId } | FunEvent;
+  | { type: "story_done"; region: number } | { type: "research_done"; id: ResearchId } | FunEvent | FryEvent;
 
 export function rollDay(s: GameState, now: number): void {
   const day = kstDay(now);
   if (s.daily.day !== day) s.daily = { day, taps: 0, upgrades: 0, group: 0 };
 }
 
-export interface TapResult { won: Won; jackpot: boolean; spark: boolean; burnt: boolean; fever: boolean; combo: number; tierUp: boolean; events: GameEvent[] }
-/** 화면을 한 번 누른다. 너무 빠른 입력이면 null. onSpark: 튀어오른 황금 조각을 바로 눌렀는지 */
+/** 손을 댔다. 너무 빠른 입력이면 받지 않는다. */
+function touch(s: GameState, now: number): boolean {
+  if (s.tapBudget < 1) return false;
+  s.tapBudget -= 1; s.actAt = now;
+  return true;
+}
+export interface TapResult { won: Won; spark: boolean; events: GameEvent[] }
+/** 화면을 누르면 불이 세진다. onSpark: 튀어오른 황금 조각을 바로 눌렀는지 */
 export function tap(s: GameState, now: number, onSpark = false): TapResult | null {
-  if (s.tapBudget < 1) return null;
-  s.tapBudget -= 1;
-  const before = now - s.comboAt <= comboWindow(s) ? s.combo : 0;
-  s.combo = before + 1;
+  if (!touch(s, now)) return null;
+  const events: GameEvent[] = [];
+  if (!onSpark || !sparkLive(s, now)) { s.heat = Math.min(1, s.heat + R.tapHeat); return { won: 0n, spark: false, events }; }
+  const won = ((tapValue(s, now) * pm(comboPermille(s, s.combo))) / PM) * sparkMult(s) * feverMult(s, now);
+  s.spark = null; s.sparks++; s.comboAt = now;
+  earn(s, won);
+  feed(s, F.spark.pieces, true, now, events as FunEvent[]);
+  addFever(s, F.fever.perSpark, now, events as FunEvent[]);
+  return { won, spark: true, events };
+}
+
+/** 한 번 건질 때의 값(콤보·피버·바삭 전). 오래 익히는 메뉴일수록 많이 건진다. */
+export const batchValue = (s: GameState, menu: MenuId, now: number): Won => (tapValue(s, now) * BigInt(R.pieces * COOK[menu])) / BigInt(R.baseMs);
+export type ScoopResult =
+  | { ok: false; why: "raw" | "empty" }
+  | { ok: true; won: Won; quality: Quality; menu: MenuId; jackpot: boolean; fever: boolean; combo: number; tierUp: boolean; wanted: boolean; events: GameEvent[] };
+/** i번째 튀김기를 건진다. 덜 익었으면 그대로 둔다. */
+export function scoop(s: GameState, i: number, now: number): ScoopResult | null {
+  const v = s.vats[i];
+  if (!v || i >= vatsOpen(s) || s.group || (s.battle && !battleOn(s, now)) || !touch(s, now)) return null;
+  if (v.wait > 0) return { ok: false, why: "empty" };
+  const q = quality(s, v, now);
+  if (!q) return { ok: false, why: "raw" };
+  const before = s.combo, fever = now < s.feverUntil, events: GameEvent[] = [], menu = v.menu, wanted = !s.battle && s.guest?.want === menu;
+  if (q === "crisp") { s.combo++; s.crisps++; }
   s.comboAt = now;
   if (s.combo > s.bestCombo) s.bestCombo = s.combo;
-  const p = comboPermille(s, s.combo), spark = onSpark && sparkLive(s, now) && !s.spark!.burnt, burnt = onSpark && sparkLive(s, now) && !!s.spark!.burnt, fever = now < s.feverUntil;
-  let won = ((tapValue(s, now) * pm(p)) / PM) * feverMult(s, now);
-  if (spark) { won *= sparkMult(s); s.spark = null; s.sparks++; }
-  if (burnt) s.spark = null;
+  const p = comboPermille(s, s.combo);
+  let won = ((batchValue(s, menu, now) * pm(R.pay[q]) * pm(p)) / (PM * PM)) * feverMult(s, now);
   const jackpot = s.jackpotArmed;
   if (jackpot) { won *= BigInt(B.jackpot.mult); s.jackpotArmed = false; s.jackpotReadyAt = now + B.jackpot.cooldownMs; }
-  s.taps++;
-  s.daily.taps++;
+  s.taps++; s.daily.taps++;
   earn(s, won);
-  const events: GameEvent[] = [];
-  funTap(s, spark, burnt, now, events as FunEvent[]);
-  return { won, jackpot, spark, burnt, fever, combo: s.combo, tierUp: p > comboPermille(s, before), events };
+  reload(v, R.dropMs);
+  if (s.battle) battlePoints(s, (q === "crisp" ? F.battle.crisp : F.battle.plain) * Math.min(2000, p) * (COOK[menu] / R.baseMs), now, events as FunEvent[]);
+  else feed(s, (q === "crisp" ? 2 : 1) + (wanted ? 1 : 0), true, now, events as FunEvent[]);
+  addFever(s, q === "crisp" ? F.fever.crisp : F.fever.plain, now, events as FunEvent[]);
+  return { ok: true, won, quality: q, menu, jackpot, fever, combo: s.combo, tierUp: p > comboPermille(s, before), wanted, events };
+}
+
+/* ---------- 배달 ---------- */
+export const rideOpen = (s: GameState) => s.staff.neighbor > 0 || s.legacy > 0;
+export const ridesLeft = (s: GameState, now: number) => (s.ride.day === kstDay(now) ? Math.max(0, RIDE.perDay - s.ride.used) : RIDE.perDay);
+/** 출발할 때 한 번을 쓴다. 남은 횟수가 없으면 보상 없는 연습이다. */
+export function startRide(s: GameState, now: number): { paid: boolean } | null {
+  if (!rideOpen(s) || s.group || s.battle) return null;
+  if (!ridesLeft(s, now)) return { paid: false };
+  const day = kstDay(now);
+  s.ride = { day, used: s.ride.day === day ? s.ride.used + 1 : 1 };
+  return { paid: true };
+}
+export function finishRide(s: GameState, r: { region: number; coins: number; stars: number; got: readonly IngId[] }, paid: boolean, now: number): { won: Won; best: boolean } {
+  const best = r.coins > (s.rideBest[r.region] ?? 0);
+  if (best) s.rideBest[r.region] = r.coins;
+  if (!paid) return { won: 0n, best };
+  const won = (groupUnit(s, now) * BigInt(r.coins * RIDE.coin + r.stars * RIDE.star) * pm(fxPermille(s, "ride"))) / PM;
+  s.rides++; earn(s, won);
+  for (const id of r.got) addIngredient(s, id, 1);
+  return { won, best };
 }
 
 export function buy(s: GameState, t: BuyTarget, want = 1): GameEvent[] | null {
@@ -82,7 +134,8 @@ export function buy(s: GameState, t: BuyTarget, want = 1): GameEvent[] | null {
   s.money -= cost;
   const from = levelOf(s, t), to = from + count, ev: GameEvent[] = [];
   s.daily.upgrades += count;
-  if (t.kind === "menu") { s.menus[t.id] = to; if (!from) ev.push({ type: "menu_open", id: t.id }); }
+  simmer(s, s.lastSeen); // 물건을 사는 동안 닭이 타지 않게 약불로 둔다
+  if (t.kind === "menu") { s.menus[t.id] = to; if (!from && t.id === "yang" && !s.legacy) giftRegion(s, 0, PANTRY.start); if (!from) ev.push({ type: "menu_open", id: t.id }); }
   else if (t.kind === "fryer") s.fryer = to;
   else {
     s.staff[t.id] = to;
@@ -100,6 +153,7 @@ export function openRegion(s: GameState): boolean {
   if (!regionReady(s)) return false;
   s.money -= nextRegion(s)!.cost;
   s.regions++;
+  giftRegion(s, s.regions - 1, PANTRY.region);
   s.regionEarned = 0n;
   return true;
 }
@@ -156,7 +210,7 @@ function endGroup(s: GameState, now: number, events: GameEvent[]): void {
   events.push({ type: "group_end", reward, perfect, cleared });
   if (cleared) { earn(s, reward); s.groupsDone++; s.daily.group++; addFever(s, F.fever.perGroup, now, events as FunEvent[]); }
 }
-const groupPay = (s: GameState, now: number) => groupUnit(s, now) * (hasCard(s, "party_host") ? BigInt(F.card.group) : 1n);
+const groupPay = (s: GameState, now: number) => ((groupUnit(s, now) * pm(fxPermille(s, "group"))) / PM) * (hasCard(s, "party_host") ? BigInt(F.card.group) : 1n);
 export function serveGroup(s: GameState, id: MenuId, now: number): { correct: boolean; won: Won; events: GameEvent[] } | null {
   const g = s.group, events: GameEvent[] = [];
   if (!g || now >= g.endsAt) return null;
@@ -171,15 +225,17 @@ export function serveGroup(s: GameState, id: MenuId, now: number): { correct: bo
 
 /* ---------- 시간 ---------- */
 export interface TickResult { events: GameEvent[]; rushWon: Won; rushTaps: number }
-/** 화면이 켜져 있는 동안 dt(ms)만큼 진행한다. */
-export function tick(s: GameState, dt: number, now: number): TickResult {
+/** 화면이 켜져 있는 동안 dt(ms)만큼 진행한다. paused: 창을 읽거나 배달을 나가 튀김기를 볼 수 없는 때 */
+export function tick(s: GameState, dt: number, now: number, paused = false): TickResult {
   const events: GameEvent[] = [];
   dt = Math.max(0, Math.min(1000, dt));
   rollDay(s, now);
   s.playMs += dt;
   s.tapBudget = Math.min(B.maxTapsPerSec, s.tapBudget + (dt * B.maxTapsPerSec) / 1000);
   if (s.group) holdDuringGroup(s, dt); // 주문을 맞히는 동안 콤보·피버·손님의 시간은 멈춘다
-  if (s.combo && now - s.comboAt > comboWindow(s)) s.combo = 0;
+  if (s.combo && !paused && now - s.comboAt > comboWindow() && !resting(s, now)) s.combo = 0;
+  if (s.combo && now - s.actAt > 60_000) s.combo = 0;
+  if (!paused) fryTick(s, dt, now, events as FryEvent[], (v) => { const won = batchValue(s, v.menu, now); earn(s, won); return won; });
 
   const micro = (autoMicroPerSec(s) * BigInt(Math.round(dt))) / PM + s.carry;
   earn(s, micro / 1_000_000n);
@@ -225,6 +281,7 @@ export function offline(s: GameState, now: number): Offline | null {
   let p = B.offlinePermille + s.research.fresh_oil * RESEARCH[4].per * 0.5;
   if (hasPerk(s, "daughter1")) p *= 1.2;
   if (hasCard(s, "night_shift")) p *= F.card.night;
+  p = (p * fxPermille(s, "offline")) / 1000;
   const won = (((autoMicroPerSec(s) * BigInt(Math.floor(ms / 1000))) / 1_000_000n) * pm(Math.round(p))) / PM;
   return won > 0n ? { ms, won, capped: away > B.offlineMaxMs } : null;
 }
@@ -268,7 +325,9 @@ export function clampTimers(s: GameState, now: number): void {
   s.spatulaUntil = Math.min(s.spatulaUntil, now + 96 * B.spatula.ms);
   if (s.researching) s.researching.endsAt = Math.min(s.researching.endsAt, now + researchMs(s.researching.id, s.research[s.researching.id]));
   s.feverUntil = Math.min(s.feverUntil, now + F.fever.ms * F.card.feverX);
+  s.simmerUntil = Math.min(s.simmerUntil, now + R.simmerMs);
   if (s.comboAt > now) s.comboAt = 0;
+  if (s.actAt > now) s.actAt = 0;
   if (s.lastSeen > now) s.lastSeen = now;
 }
 

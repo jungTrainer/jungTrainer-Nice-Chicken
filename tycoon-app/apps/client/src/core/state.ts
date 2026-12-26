@@ -1,5 +1,6 @@
 import { MENUS, RESEARCH, STAFF, BALANCE, REGIONS, type MenuId, type ResearchId, type StaffId } from "./content.ts";
 import { CARDS, FUN, GUESTS, type CardId, type GuestId } from "./content-fun.ts";
+import { FRY, INGREDIENTS, PANTRY, RIDE, ROADS, SAUCES, type IngId, type SauceId } from "./content-play.ts";
 import type { Won } from "./money.ts";
 
 export const SAVE_VERSION = 1;
@@ -9,7 +10,9 @@ export type GroupKind = "normal" | "memory" | "speed";
 export interface GroupOrder { kind: GroupKind; wants: MenuId[]; step: number; missed: number; hideAt: number; endsAt: number }
 /** got: 지금까지 담은 조각, hand: 그중 손으로 튀긴 조각, until: 떠나는 때(0이면 기다린다) */
 export interface GuestNow { id: GuestId; want: MenuId; need: number; got: number; hand: number; until: number }
-export interface Battle { index: number; startsAt: number; endsAt: number; points: number; goal: number; tapAt: number }
+export interface Battle { index: number; startsAt: number; endsAt: number; points: number; goal: number }
+/** 튀김기 한 칸. p: 익은 정도(1 = 딱 바삭), wait: 다음 닭을 넣기까지 남은 시간 */
+export interface Vat { menu: MenuId; p: number; wait: number }
 
 export interface GameState {
   v: typeof SAVE_VERSION;
@@ -21,6 +24,7 @@ export interface GameState {
   earnedAll: Won;
   /** 1원보다 작은 자동 수익 나머지(원 × 1,000,000) */
   carry: bigint;
+  /** 직접 건진 횟수 */
   taps: number;
   /** 화면을 켜 두고 논 시간 */
   playMs: number;
@@ -59,7 +63,7 @@ export interface GameState {
   served: number;
   /** 도감: 손님마다 직접 판 횟수 */
   guests: Record<GuestId, number>;
-  spark: { from: number; until: number; x: number; burnt?: boolean } | null;
+  spark: { from: number; until: number; x: number } | null;
   sparkAt: number;
   sparks: number;
   hen: { from: number; until: number; hits: number } | null;
@@ -75,6 +79,28 @@ export interface GameState {
   battle: Battle | null;
   /** 지금 상대에게 연달아 진 횟수. 질수록 조금씩 쉬워진다. */
   battleLosses: number;
+  /** 손을 댄 마지막 때, 불 세기(0~1), 약불로 두는 때 */
+  actAt: number;
+  heat: number;
+  simmerUntil: number;
+  /** 튀김기 세 칸. 저장하지 않으며 다시 켜면 새로 넣는다. */
+  vats: Vat[];
+  /** 가족이 다음에 구해 줄 수 있는 때(playMs 기준) */
+  rescueAt: number;
+  crisps: number;
+  burns: number;
+  /** 밀지 않고 눌러서 건지기 */
+  tapScoop: boolean;
+  /** 찾은 양념, 지금 바른 양념, 가진 재료, 이미 섞어 본 조합 */
+  sauces: SauceId[];
+  sauce: SauceId | "";
+  pantry: Record<IngId, number>;
+  tried: string[];
+  /** 오늘 배달: 날짜와 나간 횟수 */
+  ride: { day: string; used: number };
+  rides: number;
+  /** 지점마다 한 번에 가장 많이 모은 동전 */
+  rideBest: number[];
   daily: { day: string; taps: number; upgrades: number; group: number };
   equip: { outfit: string; sign: string };
   sound: boolean;
@@ -89,6 +115,9 @@ export interface GameState {
 
 const zero = <T extends string>(list: readonly { id: T }[]) => Object.fromEntries(list.map((x) => [x.id, 0])) as Record<T, number>;
 
+/** 세 칸이 한꺼번에 익지 않게 시간을 어긋나게 넣는다. */
+export const newVats = (): Vat[] => Array.from({ length: FRY.vats }, (_, i) => ({ menu: "fried", p: 0, wait: 200 + i * 1_100 }));
+
 export function newState(now: number, seed = 1): GameState {
   return {
     v: SAVE_VERSION, createdAt: now, money: 0n, earned: 0n, earnedAll: 0n, carry: 0n,
@@ -100,7 +129,8 @@ export function newState(now: number, seed = 1): GameState {
     groupAt: BALANCE.group.firstMs, group: null, groupsDone: 0,
     legacy: 0, feverGauge: 0, feverUntil: 0, guest: null, guestAt: 0, helpMs: 0, served: 0, guests: zero(GUESTS),
     spark: null, sparkAt: FUN.spark.firstMs, sparks: 0, hen: null, henAt: FUN.hen.firstMs, hensCaught: 0,
-    cards: [], offer: [], rivals: 0, trophies: 0, battle: null, battleLosses: 0, daily: { day: "", taps: 0, upgrades: 0, group: 0 },
+    cards: [], offer: [], rivals: 0, trophies: 0, battle: null, battleLosses: 0,
+    actAt: 0, heat: 0, simmerUntil: 0, vats: newVats(), rescueAt: 0, crisps: 0, burns: 0, tapScoop: false, sauces: [], sauce: "", pantry: zero(INGREDIENTS), tried: [], ride: { day: "", used: 0 }, rides: 0, rideBest: ROADS.map(() => 0), daily: { day: "", taps: 0, upgrades: 0, group: 0 },
     equip: { outfit: "", sign: "" }, sound: true, music: true, rng: seed >>> 0 || 1, lastSeen: now, applied: [], credits: { time_fridge: 0, secret_note: 0, group_flyer: 0 },
   };
 }
@@ -113,7 +143,8 @@ export function inherit(s: GameState, now: number): GameState {
     research: s.research, researching: s.researching, groupAt: s.playMs + BALANCE.group.minMs, groupsDone: s.groupsDone,
     legacy: s.legacy + 1, daily: s.daily, equip: s.equip, sound: s.sound, music: s.music, applied: s.applied, credits: s.credits,
     guests: s.guests, served: s.served, sparks: s.sparks, hensCaught: s.hensCaught, trophies: s.trophies, guestAt: s.playMs, sparkAt: s.playMs + 5000, henAt: s.playMs + FUN.hen.firstMs,
-    spatulaUntil: s.spatulaUntil,
+    spatulaUntil: s.spatulaUntil, crisps: s.crisps, burns: s.burns, tapScoop: s.tapScoop, rescueAt: s.playMs,
+    sauces: s.sauces, sauce: s.sauce, pantry: s.pantry, tried: s.tried, ride: s.ride, rides: s.rides, rideBest: s.rideBest,
   };
 }
 
@@ -164,6 +195,17 @@ export function deserialize(text: string, now: number): GameState | null {
   if (typeof r["rivals"] !== "number") base.trophies = base.rivals = base.regions - 1;
   base.rivals = Math.min(base.regions, Math.floor(base.rivals));
   base.trophies = Math.floor(Math.min(base.trophies, 10_000));
+  const list = r["sauces"];
+  if (Array.isArray(list)) base.sauces = SAUCES.filter((x) => list.includes(x.id)).map((x) => x.id);
+  base.sauce = base.sauces.find((x) => x === r["sauce"]) ?? "";
+  base.pantry = levels(r["pantry"], base.pantry, PANTRY.max);
+  // 양념이 생기기 전의 저장: 이미 연 지점의 재료를 한 번 채워 준다.
+  if (!r["pantry"] && base.menus.yang) for (const x of INGREDIENTS) if (x.region < base.regions) base.pantry[x.id] = PANTRY.start;
+  if (Array.isArray(r["tried"])) base.tried = [...new Set(r["tried"].filter((x): x is string => typeof x === "string" && x.length < 60))].slice(-600);
+  const run = r["ride"] as Record<string, unknown> | undefined;
+  if (run && typeof run["day"] === "string") base.ride = { day: run["day"], used: Math.floor(num(run["used"], 0, RIDE.perDay)) };
+  if (Array.isArray(r["rideBest"])) base.rideBest = ROADS.map((_, i) => Math.floor(num((r["rideBest"] as unknown[])[i], 0, 9999)));
+  base.heat = 0; base.actAt = 0; base.simmerUntil = 0; base.rescueAt = Math.min(base.rescueAt, base.playMs + FRY.rescueMs);
   base.feverGauge = Math.min(base.feverGauge, FUN.fever.full - 1);
   base.guest = null; base.spark = null; base.hen = null; base.battle = null; // 진행 중이던 장면은 새로 시작한다
   for (const [key, first] of [["guestAt", 0], ["sparkAt", 5_000], ["henAt", FUN.hen.maxMs]] as const) base[key] = Math.min(base[key] || Infinity, base.playMs + first);

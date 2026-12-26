@@ -4,13 +4,14 @@ import type { OnceId } from "@nice/shared";
 import { REGIONS } from "./content.ts";
 
 export const FUN = {
-  /** full: 게이지를 채우는 데 드는 누르기 수 */
-  fever: { full: 150, ms: 10_000, mult: 5, perSpark: 10, perGroup: 40 },
-  /** 황금 조각: 튀어오른 동안 직접 누르면 mult배 */
-  spark: { mult: 20, pieces: 3, blindMs: 300, lifeMs: 1_700, gap: [4_500, 8_500], firstMs: 12_000 },
+  /** 바삭하게 건지면 crisp, 그냥 건지면 plain씩 찬다. 켜지면 언제 건져도 바삭하고 값이 mult배 */
+  fever: { full: 150, ms: 10_000, mult: 5, crisp: 7, plain: 3, perSpark: 10, perGroup: 40 },
+  /** 황금 조각: 튀어오른 동안 직접 누르면 한 조각 값의 mult배 */
+  spark: { mult: 40, pieces: 3, blindMs: 300, lifeMs: 1_700, gap: [4_500, 8_500], firstMs: 12_000 },
   hen: { firstMs: 100_000, minMs: 100_000, maxMs: 170_000, lifeMs: 8_000, hits: 5, hitMult: 10, rewardMult: 60 },
   guest: {
-    need: { common: 10, rare: 15, star: 22 }, tip: { common: 1, rare: 3, star: 8 }, stayMs: { rare: 16_000, star: 20_000 },
+    /** 바삭하면 2, 아니면 1, 시킨 메뉴면 1을 더 담는다 */
+    need: { common: 9, rare: 13, star: 19 }, tip: { common: 2, rare: 6, star: 16 }, stayMs: { rare: 16_000, star: 20_000 },
     starPct: 1.2, rarePct: 7, gapMs: 500, helpMs: 1_300,
   },
   /** 도감 별: 처음, 20번, 100번. 별 하나에 버는 돈 전부 +1% */
@@ -19,10 +20,9 @@ export const FUN = {
   /** 이긴 라이벌 하나에 버는 돈 전부 +10%. 가게를 물려줘도 남는다. */
   trophyPermille: 100,
   /** 비법 카드의 힘. 화면의 설명(CARDS)과 같은 숫자여야 하며 테스트가 확인한다. */
-  card: { tap: 3, comboMs: 2_000, comboTier: [150, 4000], feverX: 2, feverMult: 2, spark: 8, family: 1.4, night: 1.5, research: 4, menuOff: 50, group: 4, special: 4, specialTip: 4, tip: 8, henGap: 0.5, hen: 6 },
-  battle: { ms: 30_000, countdownMs: 3_000, sparkGap: [600, 1_700],
-    /** 점수: 누르기는 콤보에 따라 tapPoints~2배(0.24초에 한 번까지만 셈), 황금 조각은 sparkPoints, 탄 조각은 burntPoints를 잃는다. */
-    tapPoints: 0.5, tapGapMs: 240, sparkPoints: 20, burntPoints: 12, rewardMult: 150, feverMult: 2, ease: 0.88, minEase: 0.45 },
+  card: { hand: 2.5, comboTier: [40, 4000], feverX: 2, feverMult: 2, spark: 8, family: 1.4, night: 1.5, research: 4, menuOff: 50, group: 4, special: 4, specialTip: 4, tip: 8, henGap: 0.5, hen: 6 },
+  /** 점수: 바삭 crisp, 그냥 plain(콤보에 따라 2배까지), 타면 burnt를 잃는다. */
+  battle: { ms: 30_000, countdownMs: 3_000, crisp: 3, plain: 1, burnt: 3, rewardMult: 150, feverMult: 2, ease: 0.88, minEase: 0.45 },
 } as const;
 
 export type Tier = "common" | "rare" | "star";
@@ -57,19 +57,19 @@ export const GUESTS = [
 export type GuestId = (typeof GUESTS)[number]["id"];
 export const dexReward = (region: number): OnceId => `dex_${REGIONS[region]!.id}` as OnceId;
 
-/** goal: 30초 안에 넘어야 하는 점수. lifeMs: 조각이 떠 있는 시간(0이면 보통), burnt: 탄 조각이 섞이는 비율, wind: 조각이 멀리 날아감, comboMs: 콤보가 이어지는 시간(0이면 보통) */
+/** goal: 30초 안에 넘어야 하는 점수. window: 바삭한 때의 길이(1 = 보통), speed: 익는 빠르기, hide: 익은 정도를 보여 주는 막대를 가림, gust: 불이 세졌다 약해졌다 함 */
 export const RIVALS = [
-  { id: "duck", name: "꽥사장", shop: "골목 끝 오리구이집", goal: 80, hello: "오리가 닭보다 낫지. 꽥!", win: "꽥… 인정한다. 네 치킨, 바삭하더라.", lifeMs: 0, burnt: 0, wind: 0, comboMs: 0, trick: "황금 조각을 노려요. 그냥 누르는 것보다 훨씬 커요." },
-  { id: "gull", name: "끼룩선장", shop: "바닷가 새우튀김집", goal: 115, hello: "바다에선 튀김도 내가 빠르다!", win: "끼룩. 내 손님들까지 다 네 줄에 섰잖아.", lifeMs: 1_150, burnt: 0, wind: 0, comboMs: 0, trick: "황금 조각을 금방 낚아채요. 보이면 바로 눌러요." },
-  { id: "pigeon", name: "구구이사", shop: "빌딩 1층 프랜차이즈", goal: 160, hello: "매뉴얼대로 튀기면 제가 이깁니다.", win: "구구… 매뉴얼에 손맛은 없었습니다.", lifeMs: 0, burnt: 0, wind: 0, comboMs: 800, trick: "잠깐만 쉬어도 콤보가 끊겨요. 손을 멈추지 말아요." },
-  { id: "fox", name: "바삭여우", shop: "골목 튀김 명가", goal: 150, hello: "나는 소리만 들어도 온도를 알지.", win: "방금 그 소리… 내가 졌어.", lifeMs: 0, burnt: 0.4, wind: 0, comboMs: 0, trick: "탄 조각을 섞어 던져요. 검은 조각은 누르지 말아요." },
-  { id: "eagle", name: "윙대표", shop: "대로변 왕날개집", goal: 190, hello: "크기는 곧 힘이다!", win: "작은 가게가 이렇게 뜨거울 줄이야.", lifeMs: 0, burnt: 0, wind: 1, comboMs: 0, trick: "날갯바람에 황금 조각이 멀리 날아가요." },
-  { id: "octopus", name: "꾸물 8호", shop: "분화구 자동 튀김소", goal: 160, hello: "팔이 여덟 개다. 상대가 되겠나?", win: "팔 여덟 개로도 두 손을 못 이겼다.", lifeMs: 1_300, burnt: 0.4, wind: 1, comboMs: 0, trick: "탄 조각도 섞고, 바람도 불고, 빨리 사라져요." },
+  { id: "duck", name: "꽥사장", shop: "골목 끝 오리구이집", goal: 66, hello: "오리가 닭보다 낫지. 꽥!", win: "꽥… 인정한다. 네 치킨, 바삭하더라.", window: 1, speed: 1, hide: false, gust: false, trick: "바삭한 순간에 건지면 세 배로 앞서가요." },
+  { id: "gull", name: "끼룩선장", shop: "바닷가 새우튀김집", goal: 66, hello: "바다에선 튀김도 내가 빠르다!", win: "끼룩. 내 손님들까지 다 네 줄에 섰잖아.", window: 0.72, speed: 1, hide: false, gust: false, trick: "바닷바람에 바삭한 때가 금방 지나가요." },
+  { id: "pigeon", name: "구구이사", shop: "빌딩 1층 프랜차이즈", goal: 90, hello: "매뉴얼대로 튀기면 제가 이깁니다.", win: "구구… 매뉴얼에 손맛은 없었습니다.", window: 1, speed: 1.4, hide: false, gust: false, trick: "매뉴얼대로 센 불! 모두 빨리 익어요." },
+  { id: "fox", name: "바삭여우", shop: "골목 튀김 명가", goal: 74, hello: "나는 소리만 들어도 온도를 알지.", win: "방금 그 소리… 내가 졌어.", window: 1.1, speed: 1, hide: true, gust: false, trick: "막대를 가려 버려요. 닭 빛깔을 보고 건져요." },
+  { id: "eagle", name: "윙대표", shop: "대로변 왕날개집", goal: 84, hello: "크기는 곧 힘이다!", win: "작은 가게가 이렇게 뜨거울 줄이야.", window: 1, speed: 1.1, hide: false, gust: true, trick: "날갯바람에 불이 세졌다 약해졌다 해요." },
+  { id: "octopus", name: "꾸물 8호", shop: "분화구 자동 튀김소", goal: 84, hello: "팔이 여덟 개다. 상대가 되겠나?", win: "팔 여덟 개로도 두 손을 못 이겼다.", window: 0.9, speed: 1.25, hide: true, gust: true, trick: "막대도 가리고, 불도 흔들리고, 빨리 익어요." },
 ] as const;
 
 export const CARDS = [
-  { id: "strong_arm", name: "무쇠 팔", desc: "누를 때 버는 돈 3배", kind: "손맛" },
-  { id: "long_combo", name: "멈추지 않는 손", desc: "콤보가 2초 더 이어지고, 150콤보부터 4배", kind: "손맛" },
+  { id: "strong_arm", name: "무쇠 팔", desc: "직접 튀긴 돈 2.5배", kind: "손맛" },
+  { id: "long_combo", name: "멈추지 않는 손", desc: "태워도 콤보가 반은 남고, 40콤보부터 4배", kind: "손맛" },
   { id: "hot_fever", name: "불같은 성격", desc: "피버가 2배 길고 2배 세짐", kind: "손맛" },
   { id: "sharp_eye", name: "바삭 감별사", desc: "황금 조각 값 8배", kind: "손맛" },
   { id: "quick_family", name: "손발 척척", desc: "가족이 버는 돈 1.4배", kind: "가족" },

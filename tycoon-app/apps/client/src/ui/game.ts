@@ -2,6 +2,7 @@
 import { DAILY_REWARDS, ITEMS, PRODUCTS, kstDay, type ApiErrorCode, type DailyId, type ItemId, type Product, type ShopItem } from "@nice/shared";
 import { BALANCE as B, ENDING, MENUS, REGIONS, RESEARCH, RESEARCH_MAX, STAFF, STAFF_PERK_LEVEL, STAFF_STORY_LEVEL, STAFF_TRIPLE_LEVEL, storyReward, type MenuId, type StaffId } from "../core/content.ts";
 import { FUN as F, GUESTS, RIVALS, dexReward, type GuestId } from "../core/content-fun.ts";
+import { COOK, FRY, INGREDIENTS, ROADS, SAUCES, sauceText, type IngId } from "../core/content-play.ts";
 import * as E from "../core/engine.ts";
 import { fmtWon, ratio, type Won } from "../core/money.ts";
 import { newState, serialize, type GameState } from "../core/state.ts";
@@ -10,11 +11,13 @@ import { LocalWallet, UseQueue, totalEggs, type WalletPort } from "../platform/w
 import type { StoragePort } from "../platform/storage.ts";
 import type { Api } from "../platform/api.ts";
 import type { CloudSave } from "../platform/cloud.ts";
-import { H, HIT, Scene, W, henPos, sparkPos } from "../render/scene.ts";
+import { H, HIT, Scene, VAT, W, henPos, sparkPos } from "../render/scene.ts";
 import { icon, type Sprite } from "../render/sprites.ts";
 import { Dialogs } from "./dialogs.ts";
 import { BattleBox, hasBatchim, showBattleEnd, showCards, showDex, showMyCards, showRival } from "./fun.ts";
-import { fmtTime, h, setClass, setDisabled, setText, setWidth } from "./dom.ts";
+import { showMix, showSauceBook, type MixHooks } from "./mix.ts";
+import { openRide } from "./ride.ts";
+import { fmtTime, h, noFling, setClass, setDisabled, setText, setWidth } from "./dom.ts";
 
 type Tab = "menu" | "family" | "research" | "region" | "shop";
 const TABS: [Tab, string, Sprite][] = [["menu", "메뉴판", "book"], ["family", "가족", "family"], ["research", "연구", "flask"], ["region", "지점", "map"], ["shop", "상점", "bag"]];
@@ -22,7 +25,7 @@ const ERRORS: Partial<Record<ApiErrorCode | "offline", string>> = {
   offline: "인터넷 연결을 확인하고 다시 눌러 주세요.", not_enough_eggs: "황금알이 모자라요.", already_owned: "이미 가지고 있어요.",
   not_in_inventory: "가진 아이템이 없어요.", rate_limited: "조금 뒤에 다시 눌러 주세요.", unauthorized: "이 폰의 가게는 다른 폰으로 옮겨졌어요.",
 };
-const DAILY_TEXT: Record<DailyId, [string, Sprite]> = { taps: ["치킨 튀기기", "pot"], upgrades: ["레벨 올리기", "arrow"], group: ["단체 주문 성공", "family"] };
+const DAILY_TEXT: Record<DailyId, [string, Sprite]> = { taps: ["치킨 건지기", "pot"], upgrades: ["레벨 올리기", "arrow"], group: ["단체 주문 성공", "family"] };
 const pct = (permille: number) => `${permille / 10}%`;
 
 export interface GameDeps {
@@ -51,11 +54,17 @@ export class Game {
   private groupKey = "";
   private readonly battleBox = new BattleBox();
   private counted = 0; private reached = 0; private shakeTimer = 0; private demoKind = 0;
+  private press = new Map<number, { x: number; y: number; vat: number; used: boolean }>();
+  private swipeTips = 0;
+  private clearTop = 0;
+  /** 손가락이 목록 위에 있는 동안에는 목록을 새로 만들지 않고 떼면 만든다. */
+  private held = 0; private stale = false;
+  private riding: { close(): void } | null = null;
 
   constructor(d: GameDeps) {
     this.d = d; this.s = d.state; this.hintTaps = d.state.taps;
     this.el = this.build();
-    this.dialogs = new Dialogs(d.root);
+    this.dialogs = new Dialogs(d.root, () => d.root.querySelector(".toast")?.remove());
     this.sceneArt = d.scene(this.el.canvas);
     this.sceneArt.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     d.sound.enabled = this.s.sound; d.sound.music = this.s.music;
@@ -69,7 +78,9 @@ export class Game {
   /* ---------- 뼈대 ---------- */
   private build() {
     const canvas = h("canvas", { "aria-hidden": "true" });
-    const tap = h("button", { class: "tap", label: "화면을 눌러 치킨 튀기기" });
+    const tap = h("button", { class: "tap", label: "화면을 눌러 불 키우기" });
+    const vats = Array.from({ length: FRY.vats }, (_, i) => { const b = h("button", { class: "vat", label: `${i + 1}번 튀김기` }); b.style.left = `${((VAT.x(i) - 0.5) / W) * 100}%`; b.style.width = `${((VAT.w + 1) / W) * 100}%`; return b; });
+    const vatBox = h("div", { class: "vats" }, ...vats);
     const sign = h("div", { class: "sign", text: "나이스 치킨" }), floats = h("div", { class: "floats" });
     const stage = h("div", { class: "stage" }, canvas, sign);
     const regionPic = h("span"), regionName = h("b", { class: "name jua" }), regionBar = h("i");
@@ -83,13 +94,14 @@ export class Game {
     const rushText = h("span"), jackText = h("span");
     const rush = h("button", { class: "skill", onclick: () => this.rush() }, icon("fire", 2), rushText);
     const jack = h("button", { class: "skill", onclick: () => this.jackpot() }, icon("bolt", 2), jackText);
-    const skills = h("div", { class: "skills" }, rush, jack);
-    const comboNum = h("b"), comboMul = h("span"), combo = h("div", { class: "combo jua", hidden: true }, comboNum, comboMul);
+    const rideText = h("span"), rideBtn = h("button", { class: "skill go", hidden: true, onclick: () => this.askRide() }, icon("scooter", 1.7), rideText);
+    const skills = h("div", { class: "skills" }, rideBtn, rush, jack);
+    const combo = h("b", { class: "jua" });
     const chipText = h("span"), chip = h("div", { class: "chip", hidden: true }, icon("i_golden_spatula", 1), chipText);
-    const hint = h("div", { class: "hint jua", text: "화면을 눌러 튀겨요!" });
+    const hint = h("div", { class: "hint jua", text: "노릇해지면 위로 밀어요!" });
     const groupBox = h("section", { class: "group", hidden: true, "aria-live": "polite" });
-    const feverFill = h("i"), feverText = h("span", { text: "피버" }), fever = h("div", { class: "fever" }, feverFill, feverText);
-    const scene = h("main", { class: "scene" }, stage, tap, hud, skills, combo, chip, hint, groupBox, this.battleBox.el, floats);
+    const feverFill = h("i"), feverText = h("span", { text: "피버" }), fever = h("div", { class: "fever" }, feverFill, combo, feverText);
+    const scene = h("main", { class: "scene" }, stage, tap, vatBox, hud, skills, chip, hint, groupBox, this.battleBox.el, floats);
     const goalText = h("p"), goalBar = h("i"), goalBarBox = h("span", { class: "bar" }, goalBar), amount = h("div", { class: "amount", role: "group", "aria-label": "한 번에 살 개수" });
     for (const [n, t] of [[1, "1개"], [10, "10개"], [0, "최대"]] as const)
       amount.append(h("button", { class: "jua", text: t, "aria-pressed": String(n === this.amount), onclick: (e) => { this.amount = n; for (const b of amount.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); this.refresh(true); } }));
@@ -102,11 +114,21 @@ export class Game {
       nav.append((tabs[id] = h("button", { role: "tab", "aria-selected": String(id === this.tab), onclick: () => this.go(id) }, icon(pic, 2), name, dots[id])));
     }
     this.d.root.append(scene, panel, nav);
-    // 손가락마다 한 번씩 센다. 키보드로는 눌렀다 뗄 때마다 한 번.
-    tap.addEventListener("pointerdown", (e) => { if (e.button === 0) this.tapAt(e.clientX, e.clientY); });
-    tap.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { const b = tap.getBoundingClientRect(); this.tapAt(b.left + b.width / 2, b.top + b.height * 0.6, true); } });
-    tap.addEventListener("contextmenu", (e) => e.preventDefault());
-    return { canvas, tap, stage, sign, floats, regionPic, regionName, regionBar, region, missionDot, money, rate, eggs, eggBtn, rush, rushText, jack, jackText, combo, comboNum, comboMul, chip, chipText, hint, groupBox, fever, feverFill, feverText, scene, pick, goal, goalText, goalBar, goalBarBox, amount, list, dots, tabs };
+    // 튀김기를 위로 밀면 건지고, 짧게 누르면 불이 세진다. 손가락마다 따로 센다.
+    for (const [b, i] of [[tap, -1], ...vats.map((v, k) => [v, k] as const)] as const) {
+      b.addEventListener("pointerdown", (e) => { if (e.button === 0) { b.setPointerCapture(e.pointerId); this.down(e.pointerId, e.clientX, e.clientY, i); } });
+      b.addEventListener("pointermove", (e) => { const q = this.press.get(e.pointerId); if (q && !q.used && q.vat >= 0 && q.y - e.clientY >= 14) { q.used = true; this.scoopAt(q.vat); } });
+      b.addEventListener("pointerup", (e) => this.up(e.pointerId, e.clientX, e.clientY));
+      b.addEventListener("pointercancel", (e) => this.press.delete(e.pointerId));
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      noFling(b);
+      b.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); if (i < 0) this.pressAt(0, 0, -1, true); else this.scoopAt(i); } });
+      b.addEventListener("click", (e) => { if (e.detail === 0 && e.isTrusted && i >= 0) this.scoopAt(i); }); // 화면 읽기 프로그램의 두 번 두드리기
+    }
+    list.addEventListener("pointerdown", () => { this.held++; }, { capture: true, passive: true });
+    for (const n of ["pointerup", "pointercancel"] as const) addEventListener(n, () => { const n = this.held; if (n) setTimeout(() => { if (this.held !== n) return; this.held = 0; if (this.stale) this.refresh(true); }); }, { passive: true });
+    for (const box of [panel, nav]) box.addEventListener("pointerdown", () => E.simmer(this.s, Date.now()), { capture: true, passive: true }); // 물건을 고르는 동안에는 약불
+    return { canvas, tap, vats, vatBox, rideBtn, rideText, stage, sign, floats, regionPic, regionName, regionBar, region, missionDot, money, rate, eggs, eggBtn, rush, rushText, jack, jackText, combo, chip, chipText, hint, groupBox, fever, feverFill, feverText, scene, pick, goal, goalText, goalBar, goalBarBox, amount, list, dots, tabs };
   }
 
   /* ---------- 시간 ---------- */
@@ -124,6 +146,7 @@ export class Game {
   pause() {
     if (!this.running) return;
     this.running = false;
+    this.press.clear();
     if (this.s.battle) { E.quitBattle(this.s); this.toast("대결을 멈췄어요. 지점에서 다시 도전할 수 있어요.", "swords"); } // 앱을 내린 것은 진 것으로 치지 않는다
     this.save(); this.d.sound.pause(); void this.push(); }
   resume() {
@@ -137,7 +160,7 @@ export class Game {
       this.sceneArt.cheer(performance.now(), 2500);
     }
     E.holdTimers(this.s, Math.max(0, away)); // 전화를 받느라 잠깐 나갔다 와도 손님과 주문이 그대로 기다린다
-    if (!off && away > 0) for (let left = Math.min(away, B.offlineMinMs); left > 0; left -= 1000) this.handle(E.tick(this.s, Math.min(1000, left), now).events);
+    if (!off && away > 0) for (let left = Math.min(away, B.offlineMinMs); left > 0; left -= 1000) this.handle(E.tick(this.s, Math.min(1000, left), now, true).events);
     this.running = true; this.lastFrame = performance.now(); this.lastSave = this.lastFrame;
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -147,20 +170,21 @@ export class Game {
     const now = Date.now(), gap = Math.max(0, t - this.lastFrame);
     this.lastFrame = t;
     if (gap >= B.offlineMinMs) { this.running = false; this.resume(); return; } // 기기가 잠들었다 깬 경우
-    if (this.dialogs.open) { // 창을 읽는 동안에는 새로 아무 일도 생기지 않고, 이미 온 손님과 주문의 시간도 멈춘다
+    const paused = this.dialogs.open || !!this.riding;
+    if (paused) { // 창을 읽거나 배달하는 동안에는 새로 아무 일도 생기지 않고, 이미 온 손님과 주문의 시간도 멈춘다
       E.holdTimers(this.s, gap);
     }
     for (let left = Math.max(gap, 0.001); left > 0; left -= 1000) {
-      const r = E.tick(this.s, Math.min(1000, left), now);
-      if (r.rushTaps) { this.sceneArt.fry(t); if (Math.random() < 0.35) this.float(`+${fmtWon(r.rushWon / BigInt(r.rushTaps))}`, 0.5 + Math.random() * 0.3, 0.66); }
+      const r = E.tick(this.s, Math.min(1000, left), now, paused);
+      if (r.rushTaps) { if (Math.random() < 0.3) this.sceneArt.burst(30 + Math.random() * 70, 128, 3, 70); if (Math.random() < 0.35) this.float(`+${fmtWon(r.rushWon / BigInt(r.rushTaps))}`, 0.5 + Math.random() * 0.3, 0.66); }
       this.handle(r.events);
     }
-    if (t - this.lastDraw >= 30) {
+    if (t - this.lastDraw >= 30 && !this.riding) {
       this.lastDraw = t;
       this.drawScene(t, now);
       setText(this.el.money, fmtWon(this.s.money));
     }
-    this.d.sound.mood = this.s.battle ? "battle" : now < this.s.feverUntil ? "fever" : "shop"; this.d.sound.tick();
+    this.d.sound.mood = this.riding ? "ride" : this.s.battle ? "battle" : now < this.s.feverUntil ? "fever" : "shop"; this.d.sound.tick();
     this.liveUi(now);
     if (t - this.lastUi >= 200) { this.lastUi = t; this.refresh(); }
     if (t - this.lastSave >= 5000) { this.lastSave = t; this.save(); }
@@ -169,10 +193,13 @@ export class Game {
   private drawScene(t: number, now: number) {
     const s = this.s, g = s.group || s.battle ? null : s.guest, rate = (x: { from: number; until: number }) => (now - x.from) / (x.until - x.from);
     this.sceneArt.draw(t, {
+      top: this.clearTop,
       region: s.regions - 1, staff: s.staff, outfit: s.equip.outfit, fryerLook: s.fryer >= 25 ? 2 : s.fryer >= 10 ? 1 : 0,
+      vats: s.vats.map((v, i) => ({ open: i < E.vatsOpen(s), menu: v.menu, p: v.p, wait: v.wait, stage: E.quality(s, v, now) ?? "raw" })), zone: [FRY.ripe, ...E.crispRange(s), FRY.burn],
+      hideGauge: !!s.battle && RIVALS[s.battle.index]!.hide, heat: s.heat, guide: s.taps < 6 && !s.legacy,
       rush: now < s.rushUntil, gold: now < s.spatulaUntil || s.jackpotArmed, fever: now < s.feverUntil,
       guest: g && { id: g.id, want: g.want, done: g.got / g.need, left: g.until ? Math.max(0, (g.until - now) / F.guest.stayMs[GUESTS.find((x) => x.id === g.id)!.tier as "rare" | "star"]) : null },
-      spark: s.spark && { at: rate(s.spark), x: s.spark.x, burnt: !!s.spark.burnt, live: E.sparkLive(s, now) }, hen: s.hen && { at: rate(s.hen), hits: s.hen.hits },
+      spark: s.spark && { at: rate(s.spark), x: s.spark.x, live: E.sparkLive(s, now) }, hen: s.hen && { at: rate(s.hen), hits: s.hen.hits },
       rival: s.battle && { index: s.battle.index, at: E.battleOn(s, now) ? E.rivalProgress(s, now) + 0.001 : 0 },
     });
   }
@@ -181,8 +208,8 @@ export class Game {
     const s = this.s, on = now < s.feverUntil, el = this.el;
     setWidth(el.feverFill, on ? (s.feverUntil - now) / E.feverMs(s) : s.feverGauge / F.fever.full);
     setClass(el.fever, "on", on); setClass(el.scene, "fever-on", on);
-    setText(el.feverText, on ? (s.battle ? `피버! 점수 ${F.battle.feverMult}배` : `피버! 누를 때 ${E.feverMult(s, now)}배`) : "피버");
-    this.battleBox.update(s, now);
+    setText(el.feverText, on ? (s.battle ? `피버! 점수 ${F.battle.feverMult}배` : `피버! 타지 않고 ${E.feverMult(s, now)}배`) : "피버");
+    this.battleBox.update(s, now); this.updateCombo();
     const b = s.battle;
     if (b) {
       this.reached = Math.floor((b.points / b.goal) * 100);
@@ -196,35 +223,71 @@ export class Game {
     if (!this.d.save(serialize(this.s)) && !this.saveWarned) { this.saveWarned = true; this.toast("이 브라우저는 저장이 막혀 있어요. 창을 닫으면 진행이 사라져요.", "lock"); }
   }
 
-  /* ---------- 누르기 ---------- */
-  private tapAt(x: number, y: number, key = false) {
+  /* ---------- 건지기와 누르기 ---------- */
+  private down(id: number, x: number, y: number, vat: number) {
     this.d.sound.unlock();
+    const used = this.hitThing(x, y);
+    this.press.set(id, { x, y, vat, used });
+  }
+  private up(id: number, x: number, y: number) {
+    const q = this.press.get(id); this.press.delete(id);
+    if (!q || q.used || Math.hypot(x - q.x, y - q.y) > 16) return;
+    if (q.vat >= 0 && this.s.tapScoop) this.scoopAt(q.vat); else this.pressAt(q.x, q.y, q.vat);
+  }
+  /** 황금닭이나 황금 조각을 눌렀으면 그것부터 처리한다. key: 키보드로는 늘 맞힌 것으로 친다. */
+  private hitThing(x: number, y: number, key = false): boolean {
     const s = this.s, now = Date.now(), t = performance.now();
-    if (s.group || (s.battle && now < s.battle.startsAt)) return; // 단체 주문 중에는 메뉴를 눌러 판다
-    const b = this.el.floats.getBoundingClientRect(), fx = (x - b.left) / b.width, fy = (y - b.top) / b.height;
-    // 도화지 칸으로 바꿔 황금닭이나 황금 조각을 눌렀는지 본다. 키보드로는 늘 맞힌 것으로 친다.
+    if (s.group || s.battle || (!s.hen && !s.spark)) return false;
     const st = this.el.stage.getBoundingClientRect(), ux = ((x - st.left) / st.width) * W, uy = ((y - st.top) / st.height) * H;
     const near = (p: [number, number], r: number) => key || Math.hypot(ux - p[0], uy - p[1]) <= r, rate = (o: { from: number; until: number }) => (now - o.from) / (o.until - o.from);
+    if (s.spark) {
+      const p = sparkPos(rate(s.spark), s.spark.x);
+      if (near(p, HIT.spark)) {
+        const r = E.tap(s, now, true);
+        if (r?.spark) { this.floatAt2(`바삭! +${fmtWon(r.won)}`, p, true); this.sceneArt.burst(p[0], p[1], 14, 110); this.d.sound.crisp(); this.shake(); navigator.vibrate?.(25); this.handle(r.events); return true; }
+      }
+    }
     if (s.hen) {
       const p = henPos(rate(s.hen), s.hen.hits), c: [number, number] = [p[0] + 15, p[1] - 14];
       if (near(c, HIT.hen)) {
         const n = s.hen.hits + 1, r = E.hitHen(s, now);
-        if (!r) return;
-        this.float(`+${fmtWon(r.won)}`, fx, fy, r.caught); this.sceneArt.burst(c[0], c[1], r.caught ? 30 : 7, r.caught ? 150 : 80, "coin_s"); this.d.sound.peck(n);
+        if (!r) return true;
+        this.floatAt2(`+${fmtWon(r.won)}`, c, r.caught); this.sceneArt.burst(c[0], c[1], r.caught ? 30 : 7, r.caught ? 150 : 80, "coin_s"); this.d.sound.peck(n);
         if (r.caught) { this.d.sound.big(); this.shake(); this.toast("황금닭을 잡았어요! 피버까지 가득!", "hen_0"); navigator.vibrate?.(60); this.sceneArt.cheer(t, 2500); }
-        this.handle(r.events); return;
+        this.handle(r.events); return true;
       }
     }
-    const r = E.tap(s, now, !!s.spark && near(sparkPos(rate(s.spark), s.spark.x, s.battle ? RIVALS[s.battle.index]!.wind : null), HIT.spark));
-    if (!r) return;
-    this.float(r.spark ? `바삭! +${fmtWon(r.won)}` : `+${fmtWon(r.won)}`, fx, fy, r.jackpot || r.spark, r.fever && !r.spark);
-    this.sceneArt.fry(t, r.jackpot ? 2 : r.spark ? 1 : 0);
-    if (r.jackpot) { this.d.sound.big(); this.shake(); this.sceneArt.cheer(t, 2000); navigator.vibrate?.(60); } else if (r.spark) { this.d.sound.crisp(); this.shake(); navigator.vibrate?.(25); } else if (r.burnt) { this.d.sound.wrong(); this.float("앗, 탄 조각!", 0.62, 0.6, true); navigator.vibrate?.(80); } else this.d.sound.tap(r.combo);
-    if (r.tierUp) { this.sceneArt.cheer(t); this.d.sound.milestone(); }
-    this.updateCombo();
-    this.handle(r.events);
-    if (s.taps === 1 || s.taps - this.hintTaps === 4) this.refresh();
+    return false;
   }
+  /** 짧게 누르기: 불을 키운다. */
+  private pressAt(x: number, y: number, vat: number, key = false) {
+    this.d.sound.unlock();
+    const s = this.s, now = Date.now();
+    if (key && this.hitThing(x, y, true)) return;
+    if (s.group || (s.battle && now < s.battle.startsAt)) return;
+    const v = s.vats[vat];
+    if (v && E.quality(s, v, now) && this.swipeTips < 8) { this.swipeTips++; this.floatVat("위로 밀어요!", vat, false, true); return; } // 익은 닭을 눌렀다면 건지려던 것이다
+    if (!E.tap(s, now)) return;
+    this.d.sound.heat(s.heat);
+  }
+  private scoopAt(i: number) {
+    this.d.sound.unlock();
+    const s = this.s, now = Date.now(), t = performance.now(), r = E.scoop(s, i, now);
+    if (!r) return;
+    if (!r.ok) { if (r.why === "raw") { this.floatVat("아직 덜 익었어요", i); this.d.sound.swish(); } return; }
+    const crisp = r.quality === "crisp";
+    this.sceneArt.lift(i, r.menu, crisp, t, r.jackpot ? 2 : crisp ? 1 : 0);
+    this.floatVat(crisp ? `바삭! +${fmtWon(r.won)}` : r.quality === "late" ? `조금 늦었어요 +${fmtWon(r.won)}` : `+${fmtWon(r.won)}`, i, r.jackpot, crisp);
+    if (r.jackpot) { this.d.sound.big(); this.shake(); this.sceneArt.cheer(t, 2000); navigator.vibrate?.(60); } else if (crisp) { this.d.sound.scoop(r.combo); navigator.vibrate?.(14); } else this.d.sound.tap(0);
+    if (r.tierUp) { this.sceneArt.cheer(t); this.d.sound.milestone(); }
+    this.handle(r.events);
+    if (s.taps < 8) this.refresh();
+  }
+  private floatAt2(text: string, [x, y]: [number, number], big = false, hot = false) {
+    const st = this.el.stage.getBoundingClientRect(), b = this.el.floats.getBoundingClientRect();
+    this.float(text, (st.left + (x / W) * st.width - b.left) / b.width, (st.top + (y / H) * st.height - b.top) / b.height, big, hot, 0.04);
+  }
+  private floatVat(text: string, i: number, big = false, hot = false) { this.floatAt2(text, [VAT.x(i) + VAT.w / 2, 116], big, hot); }
   private countdown(text: string) {
     this.el.stage.querySelector(".count")?.remove();
     const e = h("div", { class: "count jua", role: "status", text });
@@ -235,33 +298,30 @@ export class Game {
     const st = this.el.stage; st.classList.remove("shake"); void st.offsetWidth; st.classList.add("shake");
     clearTimeout(this.shakeTimer); this.shakeTimer = window.setTimeout(() => st.classList.remove("shake"), 260);
   }
-  private float(text: string, x: number, y: number, big = false, hot = false) {
+  private float(text: string, x: number, y: number, big = false, hot = false, spread = 0.36) {
     let e = this.el.floats.children[this.floatAt] as HTMLElement | undefined;
     if (!e) this.el.floats.append((e = h("span", { class: "float", "aria-hidden": "true" })));
     this.floatAt = (this.floatAt + 1) % 9;
     e.textContent = text;
+    const edge = text.length > 8 ? 0.29 : 0.2; // 긴 글자가 화면 밖으로 잘리지 않게
     e.className = "float" + (big ? " big" : "") + (hot ? " hot" : "");
-    e.style.left = `${Math.min(0.8, Math.max(0.2, x + (Math.random() - 0.5) * 0.36)) * 100}%`; e.style.top = `${y * 100}%`;
+    e.style.left = `${Math.min(1 - edge, Math.max(edge, x + (Math.random() - 0.5) * spread)) * 100}%`; e.style.top = `${y * 100}%`;
     void e.offsetWidth; // 같은 글자를 다시 띄우려면 움직임을 처음부터 돌린다
     e.classList.add("go");
   }
   private updateCombo() {
-    const c = this.s.combo, on = c >= 5 && !this.s.group;
-    this.el.combo.hidden = !on;
-    if (!on) return;
-    setText(this.el.comboNum, `${c} 콤보`);
-    const p = E.comboPermille(this.s, c), next = E.comboTiers(this.s).find(([at]) => at > c);
-    setText(this.el.comboMul, p > 1000 ? `수익 ${p / 1000}배` : next ? `${next[0]}부터 ${next[1] / 1000}배` : "");
+    const c = this.s.combo, p = E.comboPermille(this.s, c), next = E.comboTiers(this.s).find(([at]) => at > c);
+    setText(this.el.combo, c < 2 ? "" : p > 1000 ? `${c}콤보 ${p / 1000}배` : next ? `${c}콤보` : "");
   }
   private rush() {
     this.d.sound.unlock();
     if (!E.rushOpen(this.s) || this.s.battle) return;
-    if (E.startRush(this.s, Date.now())) { this.d.sound.big(); this.toast("주문 폭주! 30초 동안 저절로 튀겨요.", "fire"); } else this.toast(`${fmtTime((Date.now() < this.s.rushUntil ? this.s.rushUntil : this.s.rushReadyAt) - Date.now())} ${Date.now() < this.s.rushUntil ? "남았어요." : "뒤에 다시 쓸 수 있어요."}`, "fire");
+    if (E.startRush(this.s, Date.now())) { this.d.sound.big(); this.toast("주문 폭주! 30초 동안 온 가족이 함께 튀겨요.", "fire"); } else this.toast(`${fmtTime((Date.now() < this.s.rushUntil ? this.s.rushUntil : this.s.rushReadyAt) - Date.now())} ${Date.now() < this.s.rushUntil ? "남았어요." : "뒤에 다시 쓸 수 있어요."}`, "fire");
     this.refresh();
   }
   private jackpot() {
     this.d.sound.unlock();
-    if (E.armJackpot(this.s, Date.now())) { this.d.sound.open(); this.toast("다음 한 번이 100배예요!", "bolt"); } else this.toast(this.s.jackpotArmed ? "화면을 누르면 100배로 팔아요." : `${fmtTime(this.s.jackpotReadyAt - Date.now())} 뒤에 다시 쓸 수 있어요.`, "bolt");
+    if (E.armJackpot(this.s, Date.now())) { this.d.sound.open(); this.toast("다음에 건지는 치킨이 100배예요!", "bolt"); } else this.toast(this.s.jackpotArmed ? "지금 건지면 100배로 팔아요." : `${fmtTime(this.s.jackpotReadyAt - Date.now())} 뒤에 다시 쓸 수 있어요.`, "bolt");
     this.refresh();
   }
 
@@ -270,8 +330,9 @@ export class Game {
     const t = performance.now(), snd = this.d.sound;
     for (const e of events) switch (e.type) {
       case "menu_open": { snd.open(); this.sceneArt.cheer(t, 1800); const m = MENUS.find((x) => x.id === e.id)!; this.toast(`${m.name}을(를) 메뉴판에 올렸어요!`.replace("을(를)", josa(m.name)), `m_${e.id}`);
+        if (e.id === "yang" && !this.s.sauces.length) setTimeout(() => this.toast("양념 재료가 왔어요. '연구'에서 섞어 봐요!", "n_garlic"), 2600);
         if (e.id === "soy_hot") setTimeout(() => this.toast("'주문 폭주'와 '연구'가 열렸어요.", "fire"), 2600); break; }
-      case "staff_join": snd.open(); this.sceneArt.staffHop(e.id, t); this.say(e.id); break;
+      case "staff_join": snd.open(); this.sceneArt.staffHop(e.id, t); this.say(e.id); if (e.id === "neighbor") { this.refresh(true); this.toast("배달 전화가 오기 시작했어요!", "scooter"); } break;
       case "staff_story": { snd.milestone(); const p = STAFF.find((x) => x.id === e.id)!; this.dialogs.show({ title: `${p.name}의 이야기`, body: [h("div", { class: "pics" }, icon(`s_${e.id}`, 3)), h("p", { text: p.story }), h("p", { class: "small", text: `${STAFF_PERK_LEVEL}레벨이 되면 특기가 열려요: ${p.perk}` })], actions: [{ text: "읽었어요", kind: "main" }] }); break; }
       case "staff_perk": { snd.big(); const p = STAFF.find((x) => x.id === e.id)!; this.toast(`${p.name} 특기: ${p.perk}`, "star"); break; }
       case "milestone": snd.milestone(); this.sceneArt.cheer(t); break;
@@ -282,6 +343,10 @@ export class Game {
         else this.toast("단체 손님이 돌아갔어요. 곧 또 와요.", "family");
         this.refresh(true); break;
       case "story_done": snd.big(); this.showStory(e.region, "growth"); break;
+      case "drop": this.sceneArt.drop(e.vat, t); break;
+      case "burnt": this.sceneArt.ash(e.vat, t); snd.wrong(); navigator.vibrate?.(70); this.floatVat(e.lost >= 5 ? "앗, 탔어요! 콤보 끊김" : "앗, 탔어요!", e.vat); break;
+      case "rescued": { const all = STAFF.filter((x) => this.s.staff[x.id] > 0), who = all[Math.floor(Math.random() * all.length)]!; this.sceneArt.lift(e.vat, e.menu, false, t); this.sceneArt.staffHop(who.id, t); snd.tip(); this.floatVat(`${who.name}${hasBatchim(who.name) ? "이" : "가"} 건졌어요!`, e.vat); break; }
+      case "helped": this.sceneArt.lift(e.vat, e.menu, false, t); break;
       case "guest_come": this.guestCome(e.id); break;
       case "guest_left": this.sceneArt.guestBye(e.id, t, false); this.toast(`${nameOf(e.id)}${hasBatchim(nameOf(e.id)) ? "이" : "가"} 기다리다 돌아갔어요.`, `g_${e.id}`); break;
       case "guest_done": this.guestDone(e, t); break;
@@ -299,13 +364,14 @@ export class Game {
   private guestCome(id: GuestId) {
     const g = GUESTS.find((x) => x.id === id)!, first = !this.s.guests[id];
     if (g.tier !== "common") this.d.sound.guest(); // 노란 말풍선과 줄어드는 빨간 줄이 급하다는 것을 알려 준다
-    if (this.s.taps > 2 && (first || g.tier !== "common" || Math.random() < 0.2)) this.bubble(g.lines[Math.floor(Math.random() * g.lines.length)]!, Scene.guestSpot, "g");
+    if (this.s.taps > 2 && (first || g.tier !== "common" || (this.clearTop <= 72 && Math.random() < 0.2))) this.bubble(g.lines[Math.floor(Math.random() * g.lines.length)]!, Scene.guestSpot, "g");
   }
   private guestDone(e: Extract<E.FunEvent, { type: "guest_done" }>, t: number) {
     this.sceneArt.guestBye(e.id, t, e.byHand);
     this.el.stage.querySelector(".say")?.remove();
     if (!e.byHand) return;
-    this.float(`팁 +${fmtWon(e.won)}`, 0.24, 0.72);
+    this.floatAt2(`팁 +${fmtWon(e.won)}`, [30, 96]);
+    if (e.gift) this.floatAt2(`${ingName(e.gift.id)} +${e.gift.n}`, [34, 112], false, true);
     if (e.first) {
       this.d.sound.guest(); this.toast(`새 손님! ${nameOf(e.id)}\n도감에 올랐어요. 버는 돈 +${F.dexPermille / 10}%`, `g_${e.id}`); void this.claimStories(); this.refresh(true);
     } else if (e.star) { this.d.sound.guest(); this.toast(`${nameOf(e.id)}의 별을 얻었어요! 버는 돈 +${F.dexPermille / 10}%`, "star"); } else this.d.sound.tip();
@@ -329,7 +395,8 @@ export class Game {
   private bubble(text: string, [x, y]: [number, number], side: "l" | "r" | "g" | "") {
     this.el.stage.querySelector(".say")?.remove();
     const e = h("div", { class: `say ${side}`, text });
-    e.style.left = `${x * 100}%`; e.style.top = `calc(${y * 100}% - 8px)`;
+    if (side === "g") y = Math.max(y, (this.clearTop + 2) / H);
+    e.style.left = `${x * 100}%`; e.style.top = side === "g" ? `${y * 100}%` : `calc(${y * 100}% - 8px)`;
     this.el.stage.append(e);
     clearTimeout(this.sayTimer); this.sayTimer = window.setTimeout(() => e.remove(), 2600);
   }
@@ -341,7 +408,7 @@ export class Game {
   }
 
   /* ---------- 새로 그리기 ---------- */
-  private go(tab: Tab) { this.tab = tab; for (const [id] of TABS) this.el.tabs[id].setAttribute("aria-selected", String(id === tab)); this.el.list.scrollTop = 0; this.refresh(true); }
+  private go(tab: Tab) { this.tab = tab; this.held = 0; for (const [id] of TABS) this.el.tabs[id].setAttribute("aria-selected", String(id === tab)); this.el.list.scrollTop = 0; this.refresh(true); }
   private refresh(force = false) {
     const s = this.s, now = Date.now(), r = REGIONS[s.regions - 1]!, el = this.el;
     if (el.region.dataset["r"] !== r.id) { el.region.dataset["r"] = r.id; el.regionPic.replaceChildren(icon(`r_${r.id}`, 1.4)); el.scene.dataset["region"] = String(s.regions - 1); }
@@ -362,28 +429,37 @@ export class Game {
     };
     skill(el.rush, el.rushText, "주문폭주", E.rushOpen(s), s.rushUntil, s.rushReadyAt);
     skill(el.jack, el.jackText, "대박주문", E.jackpotOpen(s), s.jackpotArmed ? Infinity : 0, s.jackpotReadyAt);
+    const left = E.ridesLeft(s, now);
+    el.rideBtn.hidden = !E.rideOpen(s) || !!s.group || !!s.battle; setClass(el.rideBtn, "wait", !left); setText(el.rideText, left ? `배달 ${left}번` : "연습");
+    el.rideBtn.setAttribute("aria-label", left ? `배달 나가기, 오늘 ${left}번 남음` : "배달 연습하기");
+    el.vatBox.hidden = !!s.group;
+    el.vats.forEach((b, i) => { b.hidden = i >= E.vatsOpen(s); const v = s.vats[i]!, q = E.quality(s, v, now); b.setAttribute("aria-label", `${i + 1}번 튀김기, ${v.wait > 0 ? "비어 있음" : `${MENUS.find((m) => m.id === v.menu)!.name} ${q === "crisp" ? "바삭해요, 지금 건져요" : q === "early" ? "거의 익음" : q === "late" ? "타기 직전" : "익는 중"}`}`); });
     el.chip.hidden = s.spatulaUntil <= now || !!s.group || !!s.battle;
     if (!el.chip.hidden) setText(el.chipText, `3배 ${fmtTime(s.spatulaUntil - now)}`);
-    el.hint.hidden = s.taps - this.hintTaps >= 5 || s.taps > 30 || !!s.group || !!s.battle;
+    setText(el.hint, s.tapScoop ? "노릇해지면 눌러요!" : "노릇해지면 위로 밀어요!");
+    el.hint.hidden = s.taps - this.hintTaps >= 2 || s.taps > 12 || !!s.group || !!s.battle;
+    const hud = el.eggBtn.getBoundingClientRect(), st = el.stage.getBoundingClientRect(); if (st.height) this.clearTop = Math.max(0, Math.ceil(((hud.bottom + 4 - st.top) / st.height) * H));
     this.updateGroup(now);
     this.updateGoal();
     const key = this.keyOf();
-    if (force || key !== this.listKey) { this.listKey = key; this.buildList(); }
+    if (force || key !== this.listKey) { if (this.held && !s.group) this.stale = true; else { this.listKey = key; this.stale = false; this.buildList(); } } // 누르는 도중에 줄이 새로 만들어지면 그 누르기가 사라진다
     for (const row of this.rows) row.update(now);
     const buyable = (ts: E.BuyTarget[]) => ts.filter((t) => { if (!E.unlocked(s, t)) return false; const q = E.quote(s, t, 1); return q.count > 0 && q.cost <= s.money; }).length;
     const dot = (t: Tab, n: number) => { el.dots[t].hidden = !n; setText(el.dots[t], String(n)); };
     dot("menu", buyable([{ kind: "fryer" }, ...MENUS.map((m) => ({ kind: "menu", id: m.id }) as const)]));
     dot("family", buyable(STAFF.map((m) => ({ kind: "staff", id: m.id }) as const)));
-    dot("research", E.researchOpen(s) && !s.researching && RESEARCH.some((x) => s.research[x.id] < RESEARCH_MAX) ? 1 : 0);
+    dot("research", E.researchOpen(s) && !s.researching && RESEARCH.some((x) => s.research[x.id] < RESEARCH_MAX) ? 1 : this.canMix() ? 1 : 0);
     dot("region", E.rivalReady(s) || E.regionReady(s) || E.canInherit(s) ? 1 : 0);
   }
+  /** 새로 섞어 볼 만한지: 아직 못 찾은 양념의 재료가 모두 있을 때 */
+  private canMix() { const s = this.s; return E.mixOpen(s) && SAUCES.some((x) => !s.sauces.includes(x.id) && x.mix.every((m) => s.pantry[m] > 0)); }
   /** 목록의 구성이 바뀌었는지 알아보는 열쇠. 숫자만 바뀌면 줄을 다시 만들지 않는다. */
   private keyOf() {
     const s = this.s;
     if (s.group) return "group" + s.group.wants.join() + E.groupChoices(s).join();
     if (this.tab === "menu") return "menu" + s.regions + MENUS.map((m) => +!!s.menus[m.id]).join("");
     if (this.tab === "family") return "family" + s.regions + +!!s.menus.yang + STAFF.map((m) => +!!s.staff[m.id]).join("");
-    if (this.tab === "research") return "research" + +E.researchOpen(s) + (s.researching?.id ?? "");
+    if (this.tab === "research") return "research" + +E.researchOpen(s) + +E.mixOpen(s) + (s.researching?.id ?? "") + s.sauces.length + s.sauce;
     if (this.tab === "region") return "region" + [s.regions, s.stories, s.rivals, s.cards.length, E.dexTotal(s), +!!s.battle].join("/");
     return "shop" + JSON.stringify(this.d.wallet.view.inventory) + s.equip.outfit + s.equip.sign;
   }
@@ -450,7 +526,7 @@ export class Game {
     this.d.sound.unlock();
     const r = E.serveGroup(this.s, id, Date.now());
     if (!r) return;
-    if (r.correct) { this.d.sound.right(); this.sceneArt.fry(performance.now()); this.float(`+${fmtWon(r.won)}`, 0.5, 0.84); }
+    if (r.correct) { this.d.sound.right(); this.sceneArt.burst(65, 130, 5); this.float(`+${fmtWon(r.won)}`, 0.5, 0.84); }
     else { this.d.sound.wrong(); navigator.vibrate?.(80); this.float("시간 -1.5초", 0.5, 0.8, true); b.classList.add("bad"); setTimeout(() => b.classList.remove("bad"), 220); }
     if (r.events.length) this.handle(r.events); else this.updateGroup(Date.now());
   }
@@ -489,13 +565,13 @@ export class Game {
     return h("article", { class: "row locked" }, h("div", { class: "pic" }, icon(pic, pic.startsWith("s_") ? 1.6 : 2)), h("div", { class: "txt" }, h("h3", { text: name }), h("p", { text: why })), icon("lock", 2));
   }
   private menuRows() {
-    const s = this.s, out: HTMLElement[] = [this.buyRow({ kind: "fryer" }, icon("pot", 2.4), "튀김기", (lv) => `한 번에 ${lv}조각\n누르면 ${fmtWon(E.tapValue(this.s, Date.now()))}`)];
+    const s = this.s, out: HTMLElement[] = [this.buyRow({ kind: "fryer" }, icon("pot", 2.4), "튀김기", (lv) => `한 번에 ${lv * FRY.pieces}조각\n바삭하면 ${fmtWon((E.batchValue(this.s, "fried", Date.now()) * BigInt(FRY.pay.crisp)) / 1000n)}`)];
     let lock = false;
     for (const m of MENUS) {
       const t = { kind: "menu", id: m.id } as const;
       if (E.unlocked(s, t)) out.push(this.buyRow(t, icon(`m_${m.id}`, 2.4), m.name, (lv) => {
         if (!lv) return `새 메뉴\n한 조각 ${fmtWon(m.piece)}`;
-        const next = E.nextMilestone(lv); return `한 조각 ${fmtWon(E.menuPiece(m.id, lv))}${next ? `\nLv.${next}에 2배` : ""}`;
+        const next = E.nextMilestone(lv); return `한 조각 ${fmtWon(E.menuPiece(m.id, lv))}\n${COOK[m.id] / 1000}초${next ? ` · Lv.${next}에 2배` : ""}`;
       }));
       else if (!lock) { lock = true; out.push(this.lockedRow(`m_${m.id}`, m.name, m.region >= s.regions ? `${REGIONS[m.region]!.name}을(를) 열면 나와요`.replace("을(를)", josa(REGIONS[m.region]!.name)) : "앞 메뉴를 먼저 열어요")); }
     }
@@ -519,9 +595,9 @@ export class Game {
     return out;
   }
   private researchRows() {
-    const s = this.s;
-    if (!E.researchOpen(s)) return [this.lockedRow("flask", "연구실", "간장매운맛을 열면 연구를 시작할 수 있어요")];
-    return RESEARCH.map((r) => {
+    const s = this.s, top = this.sauceRows();
+    if (!E.researchOpen(s)) return [...top, this.lockedRow("flask", "연구실", "간장매운맛을 열면 연구를 시작할 수 있어요")];
+    return [...top, ...RESEARCH.map((r) => {
       const lvText = h("small"), desc = h("p"), bar = h("i"), barBox = h("span", { class: "bar" }, bar), a = h("small"), b = h("span"), btn = h("button", { class: "buy green" }, a, b);
       btn.addEventListener("click", () => {
         this.d.sound.unlock();
@@ -538,7 +614,43 @@ export class Game {
         setClass(btn, "done", max); setClass(btn, "green", !max && !q); setDisabled(btn, max || (!!q && !mine));
       } });
       return el;
-    });
+    })];
+  }
+  private mixHooks(): MixHooks {
+    return { sound: this.d.sound, changed: () => { this.save(); this.refresh(true); }, found: () => { this.sceneArt.cheer(performance.now(), 2500); } };
+  }
+  private sauceRows() {
+    const s = this.s;
+    if (!E.mixOpen(s)) return [this.lockedRow("n_garlic", "양념 만들기", "양념치킨을 열면 재료를 섞을 수 있어요")];
+    const row = (pic: HTMLElement, name: string, text: string, btn: string, cls: string, run: () => void) => h("article", { class: "row" }, h("div", { class: "pic" }, pic), h("div", { class: "txt" }, h("h3", { text: name }), h("p", { text })), h("button", { class: `buy ${cls}`, text: btn, onclick: () => { this.d.sound.unlock(); run(); } }));
+    const now = s.sauce && E.sauceOf(s.sauce);
+    return [row(icon("n_chili", 2.4), "양념 만들기", "재료를 섞어 숨은 양념을 찾아요", "섞기", "", () => showMix(this.dialogs, s, this.mixHooks())),
+      row(icon(now ? `u_${now.id}` : "book", now ? 2.2 : 2), `양념책 ${s.sauces.length}/${SAUCES.length}`, now ? `${now.name} 바르는 중\n${sauceText(now)}` : s.sauces.length ? "찾은 양념을 하나 골라 발라요" : "단서를 읽고 맞혀 봐요", "보기", "green", () => showSauceBook(this.dialogs, s, this.mixHooks()))];
+  }
+
+  /* ---------- 배달 ---------- */
+  private askRide() {
+    this.d.sound.unlock();
+    const s = this.s, left = E.ridesLeft(s, Date.now()), i = s.regions - 1, road = ROADS[i]!, best = s.rideBest[i]!;
+    this.dialogs.show({ title: road.name, class: "ride-d", body: [h("div", { class: "pics" }, icon("rider_0", 2.4), ...road.things.map((k) => icon(`o_${k}`, 1.7))),
+      h("p", { class: "center", text: `${road.to}까지 30초!\n좌우로 밀어 피하고 동전과 재료를 모아요.` }),
+      h("p", { class: "small center", text: (left ? `오늘 ${left}번 남았어요. 부딪히면 치킨이 식어 별이 줄어요.` : "오늘 배달은 다 했어요. 연습은 얼마든지 할 수 있지만 보상은 없어요.") + (best ? `\n최고 기록: 동전 ${best}개` : "") })],
+      actions: [{ text: "나중에" }, { text: left ? "출발" : "연습하기", kind: "main", run: () => this.rideOut() }] });
+  }
+  private rideOut() {
+    const s = this.s, go = E.startRide(s, Date.now());
+    if (!go) { this.toast("단체 주문을 마치고 나가요.", "scooter"); return; }
+    this.save(); // 도중에 꺼도 나간 횟수는 되돌아오지 않는다
+    const region = s.regions - 1;
+    this.riding = openRide(this.d.root, this.sceneArt.atlas, region, { sound: this.d.sound, paid: go.paid, first: !s.rides, seed: Math.floor(Math.random() * 4294967295), done: (r) => {
+      this.riding = null;
+      const { won, best } = E.finishRide(this.s, { region, ...r }, go.paid, Date.now()), left = E.ridesLeft(this.s, Date.now());
+      this.save(); this.refresh(true); if (won) this.sceneArt.cheer(performance.now(), 2500);
+      const got = [...new Set(r.got)].map((id) => h("span", { class: "gain" }, icon(`n_${id}`, 2), `${ingName(id)} ${r.got.filter((x) => x === id).length}`));
+      this.dialogs.show({ title: go.paid ? "배달 완료!" : "연습 끝!", class: "ride-d", body: [h("div", { class: "pics stars3" }, ...[1, 2, 3].map((n) => icon("star", 2.6, n <= r.stars ? "" : "off"))), ...(go.paid ? [h("p", { class: "big num", text: `+${fmtWon(won)}` })] : []),
+        h("p", { class: "center", text: `동전 ${r.coins}개${best && r.coins ? " · 새 기록!" : ""}${go.paid ? "" : "\n연습이라 보상은 없어요."}` }), ...(go.paid && got.length ? [h("div", { class: "gains" }, ...got)] : [])],
+        actions: [{ text: "가게로" }, { text: left ? `한 번 더 (${left}번)` : "연습하기", kind: "main", run: () => this.rideOut() }] });
+    } });
   }
   private regionRows() {
     const s = this.s, out: HTMLElement[] = [], met = GUESTS.filter((g) => s.guests[g.id] > 0).length;
@@ -616,7 +728,7 @@ export class Game {
     if (why !== "ok") { this.toast({ no_auto: "가족을 먼저 불러야 쓸 수 있어요.", no_research: "연구를 시작한 뒤에 쓸 수 있어요.", group_busy: this.s.group ? "지금 단체 주문 중이에요." : "메뉴가 2개는 있어야 해요.", unknown: "아직 쓸 수 없어요." }[why], "lock"); return; }
     const r = await this.uses.use(it.id);
     if (!r.ok) this.toast(ERRORS[r.error] ?? "잠시 뒤 다시 해 주세요.", "egg");
-    else if (it.id === "golden_spatula") { this.d.sound.big(); this.toast("30분 동안 누를 때 버는 돈이 3배예요.", "i_golden_spatula"); }
+    else if (it.id === "golden_spatula") { this.d.sound.big(); this.toast("30분 동안 직접 튀긴 돈이 3배예요.", "i_golden_spatula"); }
     else if (it.id === "time_fridge") this.d.sound.big();
     this.refresh(true);
   }
@@ -697,7 +809,7 @@ export class Game {
     const e = ENDING[step]!, last = step === ENDING.length - 1;
     const pics = h("div", { class: "pics" }, icon("granny", 3), step >= 2 ? icon("grown", 3) : icon("s_grandson", 3), ...(last ? [icon("heart", 3)] : []));
     if (last) pics.replaceChildren(icon("granny", 3), icon("heart", 3), icon("grown", 3));
-    this.dialogs.show({ title: e.who || "나이스치킨", firm: true, class: "ending-d", body: [pics, h("p", { class: "center", text: e.text }), ...(last ? [h("p", { class: "small center", text: "돈·메뉴·가족·지점·비법은 처음으로 돌아가고 버는 돈이 3배가 돼요. 황금알, 꾸미기, 연구, 도감, 트로피는 그대로 남아요." })] : [])],
+    this.dialogs.show({ title: e.who || "나이스치킨", firm: true, class: "ending-d", body: [pics, h("p", { class: "center", text: e.text }), ...(last ? [h("p", { class: "small center", text: "돈·메뉴·가족·지점·비법은 처음으로 돌아가고 버는 돈이 3배가 돼요. 황금알, 꾸미기, 연구, 도감, 양념, 트로피는 그대로 남아요." })] : [])],
       actions: last ? [{ text: "나중에" }, { text: "물려주기", kind: "main", run: () => {
         const n = E.handDown(this.s, Date.now()); if (!n) return;
         this.s = n; this.hintTaps = n.taps; this.save(); this.applyLook(); this.go("menu"); this.d.sound.big();
@@ -710,16 +822,19 @@ export class Game {
     this.d.sound.unlock();
     const s = this.s, sound = h("button", { class: "btn", text: s.sound ? "켜짐" : "꺼짐", "aria-pressed": String(s.sound), onclick: () => { s.sound = !s.sound; this.d.sound.enabled = s.sound; this.d.sound.unlock(); this.d.sound.buy(); setText(sound, s.sound ? "켜짐" : "꺼짐"); sound.setAttribute("aria-pressed", String(s.sound)); this.save(); } });
     const music = h("button", { class: "btn", text: s.music ? "켜짐" : "꺼짐", "aria-pressed": String(s.music), onclick: () => { s.music = !s.music; this.d.sound.music = s.music; setText(music, s.music ? "켜짐" : "꺼짐"); music.setAttribute("aria-pressed", String(s.music)); this.save(); } });
+    const easy = h("button", { class: "btn", text: s.tapScoop ? "켜짐" : "꺼짐", "aria-pressed": String(s.tapScoop), onclick: () => { s.tapScoop = !s.tapScoop; setText(easy, s.tapScoop ? "켜짐" : "꺼짐"); easy.setAttribute("aria-pressed", String(s.tapScoop)); this.save(); } });
     const body: HTMLElement[] = [h("div", { class: "line" }, h("div", {}, h("h3", { text: "효과음" })), sound), h("div", { class: "line" }, h("div", {}, h("h3", { text: "음악" })), music),
-      h("p", { class: "small", text: `누른 횟수 ${s.taps.toLocaleString("ko-KR")}번 · 최고 콤보 ${s.bestCombo.toLocaleString("ko-KR")}\n만난 손님 ${s.served.toLocaleString("ko-KR")}명 · 잡은 황금닭 ${s.hensCaught.toLocaleString("ko-KR")}마리\n단체 주문 ${s.groupsDone.toLocaleString("ko-KR")}번 · 지금까지 번 돈 ${fmtWon(s.earnedAll)}` })];
+      h("div", { class: "line" }, h("div", {}, h("h3", { text: "눌러서 건지기" }), h("p", { class: "small", text: "위로 미는 것이 불편하면 켜 주세요." })), easy),
+      h("p", { class: "small", text: `건진 횟수 ${s.taps.toLocaleString("ko-KR")}번 · 바삭 ${s.crisps.toLocaleString("ko-KR")}번 · 최고 콤보 ${s.bestCombo.toLocaleString("ko-KR")}\n만난 손님 ${s.served.toLocaleString("ko-KR")}명 · 잡은 황금닭 ${s.hensCaught.toLocaleString("ko-KR")}마리\n단체 주문 ${s.groupsDone.toLocaleString("ko-KR")}번 · 배달 ${s.rides.toLocaleString("ko-KR")}번 · 지금까지 번 돈 ${fmtWon(s.earnedAll)}` })];
     if (this.d.api) body.push(
       h("div", { class: "line" }, h("div", {}, h("h3", { text: "폰 바꾸기" }), h("p", { class: "small", text: "새 폰에 넣을 번호를 만들어요." })), h("button", { class: "btn", text: "번호 만들기", onclick: () => void this.makeCode() })),
       h("div", { class: "line" }, h("div", {}, h("h3", { text: "옛 폰에서 가져오기" })), h("button", { class: "btn", text: "번호 넣기", onclick: () => { this.dialogs.close(); this.enterCode(); } })),
       h("div", { class: "line" }, h("div", {}, h("h3", { text: "계정 지우기" })), h("button", { class: "btn danger", text: "지우기", onclick: () => { this.dialogs.close(); this.askDelete(); } })));
     if (this.d.demo) body.push(h("h3", { text: "체험판 도구" }), h("p", { class: "small", text: "뒤쪽 화면을 빨리 보기 위한 버튼이에요. 출시 앱에는 없어요." }),
       h("div", { class: "line" }, h("button", { class: "btn", text: "다음 지점으로", onclick: () => this.demoSkip() }), h("button", { class: "btn", text: "황금알 +300", onclick: () => { (this.d.wallet as LocalWallet).demoGrant({ eggs: 300 }, "demo:" + crypto.randomUUID()); this.d.sound.open(); this.refresh(true); } })),
-      h("div", { class: "line" }, h("button", { class: "btn", text: "단체 주문 부르기", onclick: () => { this.dialogs.close(); this.demoGroup(); } }), h("button", { class: "btn", text: "황금닭 부르기", onclick: () => { this.dialogs.close(); this.s.comboAt = Date.now(); this.s.henAt = this.s.playMs; } })),
-      h("div", { class: "line" }, h("button", { class: "btn", text: "피버 채우기", onclick: () => { this.dialogs.close(); this.s.feverGauge = F.fever.full - 1; } }), h("button", { class: "btn", text: "라이벌 부르기", onclick: () => { this.dialogs.close(); if (this.s.rivals < REGIONS.length) { this.s.stories = Math.max(this.s.stories, this.s.regions); this.s.rivals = Math.min(this.s.rivals, this.s.regions - 1); this.askRival(); } } })));
+      h("div", { class: "line" }, h("button", { class: "btn", text: "단체 주문 부르기", onclick: () => { this.dialogs.close(); this.demoGroup(); } }), h("button", { class: "btn", text: "황금닭 부르기", onclick: () => { this.dialogs.close(); this.s.actAt = Date.now(); this.s.henAt = this.s.playMs; } })),
+      h("div", { class: "line" }, h("button", { class: "btn", text: "피버 채우기", onclick: () => { this.dialogs.close(); this.s.feverGauge = F.fever.full - 1; } }), h("button", { class: "btn", text: "라이벌 부르기", onclick: () => { this.dialogs.close(); if (this.s.rivals < REGIONS.length) { this.s.stories = Math.max(this.s.stories, this.s.regions); this.s.rivals = Math.min(this.s.rivals, this.s.regions - 1); this.askRival(); } } })),
+      h("div", { class: "line" }, h("button", { class: "btn", text: "배달 다시 채우기", onclick: () => { this.dialogs.close(); this.s.staff.neighbor ||= 1; this.s.menus.yang ||= 1; this.s.ride = { day: "", used: 0 }; this.refresh(true); this.askRide(); } }), h("button", { class: "btn", text: "재료 받기", onclick: () => { this.dialogs.close(); this.s.menus.yang ||= 1; for (const x of INGREDIENTS) if (x.region < this.s.regions) E.addIngredient(this.s, x.id, 5); this.go("research"); showMix(this.dialogs, this.s, this.mixHooks()); } })));
     body.push(h("div", { class: "line" }, h("button", { class: "btn danger", text: "처음부터 다시 하기", onclick: () => { this.dialogs.close(); this.askReset(); } })));
     this.dialogs.show({ title: "설정", body, actions: [{ text: "닫기" }] });
   }
@@ -739,8 +854,8 @@ export class Game {
     if (n) this.showStory(s.regions - 1, "arrival"); else this.go("region");
   }
   private askReset() {
-    this.dialogs.show({ title: "처음부터 할까요?", body: [h("p", { text: "돈, 메뉴, 가족, 지점, 연구, 도감, 트로피가 모두 사라지고 되돌릴 수 없어요." + (this.s.legacy ? ` 물려받아 ${3 ** Math.min(this.s.legacy, 30)}배가 된 수익도 1배로 돌아가요.` : "") + (this.s.spatulaUntil > Date.now() ? " 쓰고 있는 황금 뒤집개도 사라져요." : "") }), h("p", { class: "small", text: "황금알과 산 물건은 그대로 남아요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "모두 지우기", kind: "danger", run: () => {
-      const now = Date.now(), old = this.s; this.s = { ...newState(now, (now % 4294967295) >>> 0), sound: old.sound, music: old.music, equip: old.equip, applied: old.applied, credits: old.credits, daily: old.daily }; this.hintTaps = 0;
+    this.dialogs.show({ title: "처음부터 할까요?", body: [h("p", { text: "돈, 메뉴, 가족, 지점, 연구, 도감, 양념, 트로피가 모두 사라지고 되돌릴 수 없어요." + (this.s.legacy ? ` 물려받아 ${3 ** Math.min(this.s.legacy, 30)}배가 된 수익도 1배로 돌아가요.` : "") + (this.s.spatulaUntil > Date.now() ? " 쓰고 있는 황금 뒤집개도 사라져요." : "") }), h("p", { class: "small", text: "황금알과 산 물건은 그대로 남아요." })], actions: [{ text: "그만두기", kind: "main" }, { text: "모두 지우기", kind: "danger", run: () => {
+      const now = Date.now(), old = this.s; this.s = { ...newState(now, (now % 4294967295) >>> 0), sound: old.sound, music: old.music, tapScoop: old.tapScoop, ride: old.ride, equip: old.equip, applied: old.applied, credits: old.credits, daily: old.daily }; this.hintTaps = 0;
       this.save(); this.applyLook(); this.go("menu"); this.showStory(0, "arrival");
     } }] });
   }
@@ -796,6 +911,7 @@ export class Game {
   }
 }
 
+const ingName = (id: IngId) => INGREDIENTS.find((x) => x.id === id)!.name;
 const nameOf = (id: GuestId) => GUESTS.find((g) => g.id === id)!.name;
 const shortTime = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 /** 받침에 맞는 을/를 */

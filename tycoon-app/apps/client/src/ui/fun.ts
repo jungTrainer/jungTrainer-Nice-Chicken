@@ -52,7 +52,7 @@ export function showRival(dialogs: Dialogs, s: GameState, start: () => void) {
   dialogs.show({
     title: `${r.name}의 도전장`, class: "rival",
     body: [h("div", { class: "pics" }, icon("rooster_happy", 2), icon("swords", 2.4), icon(`v_${r.id}`, 2)), h("p", { class: "center", text: `${r.shop}\n“${r.hello}”` }),
-      h("p", { class: "trick", text: r.trick }), h("p", { class: "small", text: `30초 안에 먼저 다 팔면 이겨요. 황금 조각 하나는 스무 번 누른 것보다 커요.${s.battleLosses ? " 지난번보다 조금 쉬워졌어요." : ""}` })],
+      h("p", { class: "trick", text: r.trick }), h("p", { class: "small", text: `30초 안에 먼저 다 팔면 이겨요. 콤보를 이으면 점수가 두 배까지 올라가고, 태우면 깎여요.${s.battleLosses ? " 지난번보다 조금 쉬워졌어요." : ""}` })],
     actions: [{ text: "나중에" }, { text: "대결 시작", kind: "main", run: start }],
   });
 }

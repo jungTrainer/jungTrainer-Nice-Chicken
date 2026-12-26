@@ -8,7 +8,8 @@ export class Dialogs {
   private readonly root: HTMLElement;
   private queue: Spec[] = [];
   private current: { close(): void } | null = null;
-  constructor(root: HTMLElement) { this.root = root; }
+  private readonly onOpen: () => void;
+  constructor(root: HTMLElement, onOpen: () => void = () => {}) { this.root = root; this.onOpen = onOpen; }
   get open() { return !!this.current; }
   show(spec: Spec) { this.queue.push(spec); this.next(); }
   close() { this.current?.close(); }
@@ -41,6 +42,7 @@ export class Dialogs {
     };
     document.addEventListener("keydown", onKey, true);
     this.current = { close };
+    this.onOpen();
     this.root.append(dim);
     title.focus({ preventScroll: true });
   }

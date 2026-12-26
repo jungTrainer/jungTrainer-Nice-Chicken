@@ -1,6 +1,8 @@
 // 돈 계산. 상태를 읽기만 하는 함수들과, 돈을 더하는 earn·난수 rand.
 import { BALANCE as B, MENUS, REGIONS, RESEARCH, STAFF, STAFF_PERK_LEVEL, STAFF_TRIPLE_LEVEL, type MenuId, type StaffId } from "./content.ts";
-import { FUN as F, GUESTS, RIVALS, type CardId } from "./content-fun.ts";
+import { FUN as F, GUESTS, type CardId } from "./content-fun.ts";
+import { FRY, PANTRY } from "./content-play.ts";
+import { fxPermille } from "./sauce.ts";
 import { geometric, type Won } from "./money.ts";
 import type { GameState } from "./state.ts";
 
@@ -28,10 +30,11 @@ export function pieceValue(s: GameState): Won {
   for (let i = 1; i < s.regions; i++) v = (v * pm(REGIONS[i]!.permille)) / PM;
   v = (v * pm(1000 + s.research.secret_sauce * RESEARCH[0].per)) / PM;
   if (hasPerk(s, "grandson")) v = (v * 1200n) / PM;
+  v = (v * pm(1000 + s.sauces.length * PANTRY.permille)) / PM;
   v = (v * pm(1000 + dexTotal(s) * F.dexPermille) * pm(1000 + s.trophies * F.trophyPermille)) / (PM * PM);
   return v * (pm(B.legacyPermille) / PM) ** BigInt(s.legacy);
 }
-export const comboWindow = (s: GameState) => (s.battle ? (RIVALS[s.battle.index]?.comboMs ?? 0) : 0) || B.comboWindowMs + (hasPerk(s, "daughter2") ? 1000 : 0) + (hasCard(s, "long_combo") ? F.card.comboMs : 0);
+export const comboWindow = () => FRY.comboMs;
 /** [콤보 수, 배율]. 비법 '멈추지 않는 손'이 있으면 한 단계가 더 생긴다. */
 export const comboTiers = (s: GameState): readonly (readonly [number, number])[] => (hasCard(s, "long_combo") ? [...B.comboTiers, F.card.comboTier] : B.comboTiers);
 export function comboPermille(s: GameState, combo: number): number {
@@ -39,14 +42,15 @@ export function comboPermille(s: GameState, combo: number): number {
   for (const [at, v] of comboTiers(s)) if (combo >= at) p = v;
   return p;
 }
-/** 튀김기 레벨 = 한 번 누를 때 튀기는 조각 수 */
+/** 튀김기 레벨만큼 한 번에 건지는 조각이 늘어난다(레벨 × FRY.pieces) */
 export const fryerPieces = (lv: number) => BigInt(lv);
-/** 콤보를 뺀 한 번 누르기 값. 가족이 많아져도 손맛이 남도록 가족 수익의 5%를 함께 더한다. */
+/** 직접 튀긴 것의 기준값(튀김기 레벨만큼의 조각). 건지면 이 값의 FRY.pieces배 남짓을 번다. 가족이 많아져도 손맛이 남도록 가족 수익의 5%를 함께 더한다. */
 export function tapValue(s: GameState, now: number): Won {
   let v = pieceValue(s) * fryerPieces(s.fryer) + (autoPerSec(s) * pm(B.tapShareOfAuto)) / PM;
   v = (v * pm(1000 + s.research.crispy * RESEARCH[1].per)) / PM;
   if (hasPerk(s, "neighbor")) v = (v * 1300n) / PM;
-  if (hasCard(s, "strong_arm")) v *= BigInt(F.card.tap);
+  if (hasCard(s, "strong_arm")) v = (v * BigInt(F.card.hand * 10)) / 10n;
+  v = (v * pm(fxPermille(s, "hand"))) / PM;
   if (now < s.spatulaUntil) v = (v * pm(B.spatula.permille)) / PM;
   return v;
 }
@@ -62,6 +66,7 @@ export function autoMicroPerSec(s: GameState): bigint {
   for (const x of STAFF) rate += staffRate(x.id, s.staff[x.id]);
   let v = pieceValue(s) * rate * pm(1000 + s.research.training * RESEARCH[2].per); // 조각‰ × ‰
   if (hasPerk(s, "soninlaw")) v = (v * 1300n) / PM;
+  v = (v * pm(fxPermille(s, "auto"))) / PM;
   return hasCard(s, "quick_family") ? (v * BigInt(F.card.family * 10)) / 10n : v;
 }
 export const autoPerSec = (s: GameState): Won => autoMicroPerSec(s) / 1_000_000n;

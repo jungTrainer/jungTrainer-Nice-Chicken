@@ -119,8 +119,6 @@ def hen(f):
     a = (9, 16) if f else (12, 14); [R(d, x, 22, 2, 4, '#E07F16') for x in a]; R(d, a[0]-2*f, 25, 4, 1, '#E07F16'); R(d, a[1]+f, 25, 4, 1, '#E07F16'); return outline(im)
 def goldpiece():
     im, d = new(18, 18); d.line([12, 12, 15, 15], fill=C('#FFFBF0'), width=3); E(d, 14, 12, 3, 3, '#FFFBF0'); E(d, 12, 14, 3, 3, '#FFFBF0'); E(d, 1, 1, 13, 13, '#F2B92E'); E(d, 2, 1, 11, 10, '#FFE27A'); E(d, 3, 2, 5, 4, '#FFFBE0'); P(d, [(6, 9), (9, 10), (10, 6), (4, 8)], '#D99A1C'); return outline(im)
-def burntpiece():
-    im, d = new(18, 18); d.line([12, 12, 15, 15], fill=C('#C9BFAE'), width=3); E(d, 14, 12, 3, 3, '#C9BFAE'); E(d, 12, 14, 3, 3, '#C9BFAE'); E(d, 1, 1, 13, 13, '#2B2320'); E(d, 2, 1, 11, 10, '#453A36'); E(d, 3, 2, 5, 4, '#6A5C55'); P(d, [(6, 9), (9, 10), (10, 6), (4, 8)], '#E8502F'); return outline(im)
 def trophy():
     im, d = new(18, 18); d.ellipse([0, 2, 6, 9], outline=C('#E0A21B')); d.ellipse([11, 2, 17, 9], outline=C('#E0A21B')); R(d, 4, 0, 10, 8, '#FFD34E'); E(d, 4, 3, 10, 9, '#FFD34E'); R(d, 5, 1, 2, 6, '#FFF6D0'); R(d, 8, 11, 2, 3, '#E0A21B'); R(d, 5, 14, 8, 3, '#7A4422'); return outline(im)
 def scroll():
@@ -137,4 +135,4 @@ GUEST = dict(farmer=farmer, student=student, hiker=hiker, ibis=ibis, surfer=surf
 RIVAL = dict(duck=duck, gull=gull, pigeon=pigeon, fox=fox, eagle=eagle, octopus=octopus)
 def sprites():
     out = {f'g_{k}': f() for k, f in GUEST.items()} | {f'v_{k}': f() for k, f in RIVAL.items()}
-    return out | {'hen_0': hen(0), 'hen_1': hen(1), 'gold': goldpiece(), 'burnt': burntpiece(), 'trophy': trophy(), 'scroll': scroll(), 'fist': fist(), 'smile': smile(), 'swords': swords()}
+    return out | {'hen_0': hen(0), 'hen_1': hen(1), 'gold': goldpiece(), 'trophy': trophy(), 'scroll': scroll(), 'fist': fist(), 'smile': smile(), 'swords': swords()}

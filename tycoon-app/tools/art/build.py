@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(__file__))
 from base import *  # noqa: F403  시안과 같은 붓을 그대로 쓴다
 import guests
+import play
 
 OUT = os.path.join(os.path.dirname(__file__), '../../apps/client/src/render')
 
@@ -61,17 +62,6 @@ def rooster(outfit='', pose='idle'):
         d.ellipse([X+5, Y+3, X+33, Y+27], outline=C('#C9D3E0'), width=1); d.arc([X+6, Y+4, X+32, Y+26], 190, 250, fill=C('#FFFFFF')); E(d, X+13, Y+5, 5, 5, '#D8372A'); E(d, X+17, Y+4, 5, 6, '#E8502F')
     fy = 45
     R(d, X+13, fy, 3, 3, '#E0A21B'); R(d, X+22, fy, 3, 3, '#E0A21B'); R(d, X+11, fy+2, 6, 1, '#E0A21B'); R(d, X+21, fy+2, 6, 1, '#E0A21B')
-    return outline(im)
-
-def fryer(f=0, lv=0):
-    im, d = new(34, 26)
-    body, hi, dk = [('#8C93A8', '#C9CFDD', '#6B7288'), ('#C98A3A', '#F2C46B', '#935F1F'), ('#F2B92E', '#FFE27A', '#B9851A')][lv]
-    R(d, 1, 8, 32, 17, body); R(d, 1, 8, 32, 2, hi); R(d, 1, 22, 32, 3, dk)
-    R(d, 4, 10, 26, 5, '#7A4A12'); R(d, 4, 10, 26, 4, '#F2A93B')
-    rnd = random.Random(f*7+1)
-    for _ in range(9): x = rnd.randrange(5, 28); R(d, x, rnd.choice((10, 11, 12)), rnd.choice((1, 2)), 1, '#FFE9A8')
-    for x in ((8, 16, 23), (11, 19, 25))[f]: E(d, x-2, 9, 5, 4, '#C77718'); P(d, [(x-1, 9)], '#F6B24C')
-    R(d, 5, 17, 5, 3, dk); E(d, 14, 17, 4, 4, '#D8372A'); E(d, 21, 17, 4, 4, dk); P(d, [(15, 18)], '#FFB199')
     return outline(im)
 
 def basket(full=True):
@@ -249,9 +239,7 @@ def main():
     sp = {}
     for o in ('', 'outfit_gyeseong', 'outfit_hanbok', 'outfit_night', 'outfit_space'):
         for p in ('idle', 'blink', 'up', 'happy'): sp[f'rooster{"_" + o[7:] if o else ""}_{p}'] = rooster(o, p)
-    for lv in range(3):
-        for f in range(2): sp[f'fryer{lv}_{f}'] = fryer(f, lv)
-    sp |= {'basket': basket(), 'basket_empty': basket(False), 'granny': granny(), 'grown': person('#F2C299', '#5B3422', '#F2C230', '#5B6C93', 0), **staff(),
+    sp |= {'basket': basket(False), 'granny': granny(), 'grown': person('#F2C299', '#5B3422', '#F2C230', '#5B6C93', 0), **staff(),
            'c_0': person('#F2C299', '#C9A36B', '#8E6BA8', '#5B6C93', 0), 'c_1': person('#F7CFA8', '#5B3422', '#58B368', '#3A4668', 1), 'c_2': person('#EDB98C', '#2E2320', '#F59A23', '#5B4636', 2), 'c_3': person('#F7CFA8', '#7A3E1E', '#7CC4E8', '#8F2A1E', 3, True),
            'm_fried': drum('#E08B24', '#F6B24C', '#A85A12'), 'm_yang': drum('#C92C22', '#EE5A3C', '#FFE9A8'), 'm_soy_hot': drum('#5E3018', '#8E5128', '#F0502F'), 'm_boneless_feet': bowl(),
            'm_roast': skewer(0), 'm_garlic_roast': roast(), 'm_gizzard_s': gizzard(), 'm_doritang': stew(), 'm_buldak': buldak(),
@@ -259,7 +247,7 @@ def main():
            'egg': egg(), 'pot': pot(), 'family': family(), 'bag': shopbag(), 'fire': fire(), 'bolt': bolt(), 'heart': heart(), 'book': book(), 'check': check(), 'arrow': arrow(),
            'flask': flask(), 'cal': cal(), 'map': mapi(), 'gear': gear(), 'coin': coin(), 'star': star(), 'lock': lock(), 'gift': gift(), 'bars': bars(),
            'spark': spark(), 'piece_a': piece('#E08B24', '#F6B24C'), 'piece_b': piece('#C92C22', '#EE5A3C'), 'coin_s': smallcoin(), 'drop': drop()}
-    sp |= guests.sprites()
+    sp |= guests.sprites() | play.sprites()
     for k in ('changnyeong', 'busan', 'seoul', 'japan', 'usa', 'mars'): sp['r_'+k] = tile(k)
     order = sorted(sp, key=lambda k: (-sp[k].height, k)); aw = 256; x = y = rowh = 1; pos = {}
     for k in order:

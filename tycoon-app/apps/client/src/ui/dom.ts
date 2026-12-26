@@ -26,3 +26,5 @@ export function fmtTime(ms: number): string {
   if (s >= 3600) return `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`;
   return s >= 60 ? `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, "0")}초` : `${s}초`;
 }
+/** 민 다음에 브라우저가 화면이 아직 흐르는 줄 알고 바로 이어 누른 단추를 무시하는 일을 막는다. */
+export function noFling(el: HTMLElement): void { el.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); }

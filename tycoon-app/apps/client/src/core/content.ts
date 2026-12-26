@@ -3,13 +3,11 @@
 import type { OnceId } from "@nice/shared";
 
 export const BALANCE = {
-  /** 한 번 누를 때 콤보가 이어지는 시간 */
-  comboWindowMs: 1500,
   /** [콤보 수, 배율(1000 = 1배)] */
-  comboTiers: [[0, 1000], [20, 1200], [50, 1500], [100, 2000]] as const,
+  comboTiers: [[0, 1000], [5, 1200], [12, 1500], [25, 2000]] as const,
   /** 손가락 여러 개를 써도 1초에 이만큼만 인정한다(자동 클릭 방지). */
   maxTapsPerSec: 20,
-  /** 한 번 누를 때 더해지는 가족 초당 수익의 비율(1000 = 100%) */
+  /** 한 조각을 직접 튀길 때 더해지는 가족 초당 수익의 비율(1000 = 100%) */
   tapShareOfAuto: 50,
   menuCostGrowth: 1230,
   fryerCostBase: 400_000n,
@@ -34,7 +32,8 @@ export const BALANCE = {
     },
   },
   legacyPermille: 3000,
-  daily: { taps: 500, upgrades: 20, group: 2 },
+  /** taps: 직접 건진 횟수 */
+  daily: { taps: 120, upgrades: 20, group: 2 },
 } as const;
 
 export const MENUS = [
@@ -52,7 +51,7 @@ export type MenuId = (typeof MENUS)[number]["id"];
 
 /** rate: 레벨 1일 때 1초에 튀기는 조각 수 × 1000 */
 export const STAFF = [
-  { id: "neighbor", name: "남편", role: "주문표 정리", rate: 500, cost: 6_000_000n, region: 0, perk: "누를 때 버는 돈 +30%",
+  { id: "neighbor", name: "남편", role: "주문표 정리", rate: 500, cost: 6_000_000n, region: 0, perk: "직접 튀긴 돈 +30%",
     lines: ["여보~ 치맥 한잔?", "안주 죽이네~", "노래방 고고?"],
     story: "남편은 주문표를 나란히 놓았다. 빠른 손보다 서로의 순서를 아는 일이 먼저였다." },
   { id: "ato", name: "아토", role: "배달 길잡이", rate: 1_500, cost: 500_000_000n, region: 0, perk: "단체 주문 보상 +50%",
@@ -61,7 +60,7 @@ export const STAFF = [
   { id: "daughter1", name: "첫째딸", role: "온라인 창구", rate: 5_000, cost: 120_000_000_000n, region: 1, perk: "쉬는 동안 버는 돈 +20%",
     lines: ["배고파 밥 줘!", "내 옷 어때?", "나 이거 사줘!"],
     story: "첫째딸은 휴대폰을 내려놓지 않았다. 이번에는 손님이 기다리는 답장을 쓰고 있었다." },
-  { id: "daughter2", name: "둘째딸", role: "대기 안내", rate: 18_000, cost: 150_000_000_000_000n, region: 2, perk: "콤보가 1초 더 이어짐",
+  { id: "daughter2", name: "둘째딸", role: "대기 안내", rate: 18_000, cost: 150_000_000_000_000n, region: 2, perk: "바삭한 때가 20% 길어짐",
     lines: ["행복한 우리집", "고생했어 여보!", "사랑해요~"],
     story: "둘째딸은 기다리는 손님에게 이름을 물었다. 번호가 아닌 이름으로 불리자 표정이 누그러졌다." },
   { id: "soninlaw", name: "둘째사위", role: "포장 품질", rate: 70_000, cost: 400_000_000_000_000_000n, region: 3, perk: "가족이 버는 돈 +30%",
@@ -87,13 +86,13 @@ export const REGIONS = [
   { id: "seoul", name: "서울 강남", cost: 2_500_000_000_000n, permille: 6000, goal: 30_000_000_000_000_000n, title: "늦은 퇴근길의 불빛",
     arrival: "서울의 불은 쉽게 꺼지지 않았다. 가족은 바쁜 손님에게 짧은 휴식 한 끼를 건네기로 했다.",
     growth: "점심 손님과 야근 손님이 서로 다른 시간에 찾아왔다. 가게는 빠른 주문과 편한 자리 중 무엇을 먼저 챙길지 배웠다." },
-  { id: "japan", name: "일본 도쿄", cost: 20_000_000_000_000_000n, permille: 8000, goal: 60_000_000_000_000_000_000n, title: "낯선 거리, 익숙한 온기",
+  { id: "japan", name: "일본 도쿄", cost: 20_000_000_000_000_000n, permille: 8000, goal: 120_000_000_000_000_000_000n, title: "낯선 거리, 익숙한 온기",
     arrival: "도쿄의 낯선 간판 사이에 가족의 메뉴가 걸렸다. 말이 달라도 정성껏 건넨 한 끼는 알아볼 수 있었다.",
     growth: "손님이 메뉴 이름을 천천히 따라 읽었다. 가족은 익숙한 맛을 지키면서 새로운 동네의 속도에 귀를 기울였다." },
-  { id: "usa", name: "미국 뉴욕", cost: 10_000_000_000_000_000_000n, permille: 10000, goal: 80_000_000_000_000_000_000_000n, title: "서로 다른 하루가 만나는 곳",
+  { id: "usa", name: "미국 뉴욕", cost: 10_000_000_000_000_000_000n, permille: 10000, goal: 300_000_000_000_000_000_000_000n, title: "서로 다른 하루가 만나는 곳",
     arrival: "뉴욕에서는 각자의 점심시간이 달랐다. 가족은 다양한 하루가 만나는 작은 식탁을 펼쳤다.",
     growth: "서로 다른 언어로 같은 메뉴를 주문했다. 가족은 더 크게 외치는 대신 정확히 듣고 포장하는 방법을 배웠다." },
-  { id: "mars", name: "화성 기지", cost: 10_000_000_000_000_000_000_000n, permille: 12000, goal: 16_000_000_000_000_000_000_000_000n, title: "붉은 별의 식탁",
+  { id: "mars", name: "화성 기지", cost: 10_000_000_000_000_000_000_000n, permille: 12000, goal: 100_000_000_000_000_000_000_000_000n, title: "붉은 별의 식탁",
     arrival: "화성 기지의 문이 열렸다. 먼 별에서도 가족이 가장 먼저 꺼낸 것은 계산기가 아닌 식탁이었다.",
     growth: "기지의 긴 하루가 끝나면 사람들이 모였다. 가장 먼 지점까지 왔어도 서로를 기다리는 마음은 창녕의 골목과 같았다." },
 ] as const;
@@ -102,7 +101,7 @@ export const storyReward = (i: number): OnceId => `story_${REGIONS[i]!.id}` as O
 
 export const RESEARCH = [
   { id: "secret_sauce", name: "비법 소스", desc: "버는 돈 전부", unit: "+10%", per: 100, baseMs: 180_000 },
-  { id: "crispy", name: "바삭함 강화", desc: "누를 때 버는 돈", unit: "+15%", per: 150, baseMs: 120_000 },
+  { id: "crispy", name: "바삭함 강화", desc: "직접 튀긴 돈", unit: "+15%", per: 150, baseMs: 120_000 },
   { id: "training", name: "직원 교육", desc: "가족이 버는 돈", unit: "+15%", per: 150, baseMs: 150_000 },
   { id: "menu_board", name: "메뉴판 개선", desc: "단체 주문 보상", unit: "+20%", per: 200, baseMs: 120_000 },
   { id: "fresh_oil", name: "기름 관리", desc: "쉬는 동안 버는 돈", unit: "+10%", per: 100, baseMs: 150_000 },
