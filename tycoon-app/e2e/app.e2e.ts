@@ -87,7 +87,7 @@ test("두 손가락으로 두 튀김기를 함께 건지고, 창이 떠 있을 �
   const { ctx, p } = await open(demoUrl), cdp = await ctx.newCDPSession(p);
   await p.touchscreen.tap(180, 60); // 창 바깥을 눌러도 첫 이야기는 닫히지 않는다
   assert.ok(await p.$(".dim")); assert.equal(await game(p, (g) => g.s.heat), 0);
-  await closeAll(p); await game(p, (g) => { g.s.taps = 9; }); await p.waitForTimeout(60); await cook(p, 1, 1, 0.1);
+  await closeAll(p); await game(p, (g) => { g.s.taps = 9; g.refresh(); }); await cook(p, 1, 1, 0.1);
   const at = await Promise.all([0, 1].map(async (i) => { const b = (await p.locator(".vat").nth(i).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: i }; }));
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at.map((q) => ({ ...q, y: q.y - 40 })) });
@@ -102,10 +102,12 @@ test("양념: 단서를 보고 끌어다 저어 찾고, 발라 두면 새로고�
   await game(p, (g) => { g.s.taps = 9; g.s.money = 10n ** 6n; g.go("menu"); g.refresh(); }); await p.locator(".row", { hasText: "양념치킨" }).locator(".buy").tap(); assert.equal(await game(p, (g) => g.s.pantry.garlic), 3);
   await p.click("nav button:has-text('연구')"); await p.locator(".row", { hasText: "양념 만들기" }).locator(".buy").tap(); assert.match((await p.textContent(".clue"))!, /단서 1\/4/);
   const pot = (await p.locator(".pot").boundingBox())!, cx = pot.x + pot.width / 2, cy = pot.y + pot.height / 2, garlic = (await p.locator(".ing", { hasText: "마늘" }).boundingBox())!;
-  await p.mouse.move(garlic.x + 20, garlic.y + 20); await p.mouse.down(); await p.mouse.move(cx, cy, { steps: 6 }); await p.mouse.up(); assert.equal(await p.locator(".slot").count(), 1, "끌어다 놓으면 들어간다");
+  const c = await ctx.newCDPSession(p), touch = (type: string, touchPoints: object[]) => c.send("Input.dispatchTouchEvent", { type, touchPoints } as never);
+  const drag = async (b: { x: number; y: number; width: number; height: number }) => { const x = b.x + b.width / 2, y = b.y + b.height / 2; await touch("touchStart", [{ x, y }]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [{ x: x + ((cx - x) * i) / 8, y: y + ((cy - y) * i) / 8 }]); await p.waitForTimeout(16); } await touch("touchEnd", []); };
+  await drag(garlic); assert.equal(await p.locator(".slot").count(), 1, "손가락으로 끌어다 놓으면 들어간다");
   await p.locator(".ing", { hasText: "간장" }).tap(); assert.equal(await p.locator(".slot").count(), 2, "눌러도 들어간다");
   await p.click(".dim .btn.main"); await p.waitForSelector(".mix-say.near"); assert.equal(await p.locator(".slot").count(), 0); assert.equal(await game(p, (g) => g.s.pantry.garlic), 2);
-  await p.locator(".ing", { hasText: "마늘" }).tap(); await p.locator(".ing", { hasText: "꿀" }).tap();
+  await p.locator(".ing", { hasText: "마늘" }).tap(); await drag((await p.locator(".ing", { hasText: "꿀" }).boundingBox())!); assert.equal(await p.locator(".slot").count(), 2);
   const right = cx + Math.min(60, pot.width / 2 - 6); await p.mouse.move(right, cy); await p.mouse.down(); for (let i = 1; i < 60 && !(await p.$(".pot.spin")); i++) await p.mouse.move(cx + Math.cos(i / 2) * (right - cx), cy + Math.sin(i / 2) * 20); await p.mouse.up();
   await p.waitForSelector(".mix-say.good:has-text('찾았다!')"); assert.deepEqual(await game(p, (g) => g.s.sauces), ["garlic_honey"]);
   await p.click("text=이 양념 바르기"); await closeAll(p); await p.reload(); await p.waitForFunction("window.game"); assert.equal(await game(p, (g) => g.s.sauce), "garlic_honey");
@@ -127,7 +129,35 @@ test("배달: 밀어서 피하고, 하는 동안 튀김기는 멈추고, 끝나�
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-test("배달 중에 앱을 내렸다 와도 그대로 이어지고, 그만두면 별 하나로 끝난다", async () => {
+test("재료가 많은 작은 화면에서도 그릇이 보이는 채로 손가락으로 끌어 넣고, 옆으로 넘길 수 있다", async () => {
+  for (const [width, height] of [[320, 568], [390, 664]] as const) {
+    const { ctx, p } = await open(demoUrl, { width, height }); await closeAll(p); const c = await ctx.newCDPSession(p), touch = (type: string, touchPoints: object[]) => c.send("Input.dispatchTouchEvent", { type, touchPoints } as never);
+    await game(p, (g) => { g.s.taps = 9; g.s.regions = 6; g.s.menus.yang = 1; for (const k in g.s.pantry) g.s.pantry[k] = 9; g.go("research"); }); await p.locator(".row", { hasText: "양념 만들기" }).locator(".buy").tap();
+    const slide = async (x: number, y: number, tx: number, ty: number) => { await touch("touchStart", [{ x, y }]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [{ x: x + ((tx - x) * i) / 8, y: y + ((ty - y) * i) / 8 }]); await p.waitForTimeout(16); } await touch("touchEnd", []); await p.waitForTimeout(500); };
+    const list = (await p.locator(".ings").boundingBox())!; await slide(list.x + list.width - 20, list.y + 30, list.x + 10, list.y + 30); assert.ok(await p.evaluate(() => document.querySelector(".ings")!.scrollLeft > 40), "옆으로 넘어간다"); assert.equal(await p.locator(".slot").count(), 0);
+    const pot = (await p.locator(".pot").boundingBox())!, body = (await p.locator(".dialog-body").boundingBox())!; assert.ok(pot.y >= body.y && list.y + list.height <= body.y + body.height + 2, `${width}x${height}: 그릇과 재료가 함께 보인다`);
+    for (let n = 0; n < 2; n++) { const b = await p.evaluate(() => { const l = document.querySelector(".ings")!.getBoundingClientRect(), e = [...document.querySelectorAll(".ing:not(.in)")].map((q) => q.getBoundingClientRect()).find((q) => q.left > l.left && q.right < l.right)!; return { x: e.x + e.width / 2, y: e.y + e.height / 2 }; }); await slide(b.x, b.y, pot.x + pot.width / 2, pot.y + pot.height / 2); assert.equal(await p.locator(".slot").count(), n + 1); }
+    await ctx.close();
+  }
+});
+
+test("배달하는 동안 이야기 창은 기다리고, 창이 떠 있으면 달리기도 멈춘다", async () => {
+  const { ctx, p, errors } = await open(demoUrl); await closeAll(p); await game(p, (g) => { g.s.taps = 9; g.s.menus.yang = 1; g.s.staff.neighbor = 1; g.s.groupAt = 1e12; g.refresh(true); g.rideOut(); g.rideOut(); }); await p.waitForSelector(".ride");
+  assert.equal(await p.locator(".ride").count(), 1, "두 번 눌러도 하나만"); assert.equal(await game(p, (g) => g.s.ride.used), 1); await p.waitForTimeout(1200);
+  await game(p, (g) => { g.s.regionEarned = 10n ** 12n; }); await p.waitForTimeout(400); assert.equal(await p.locator(".dim").count(), 0, "이야기는 배달이 끝나고 나온다"); assert.equal(await game(p, (g) => g.s.stories), 1);
+  await game(p, (g) => g.showMissions()); await p.waitForTimeout(60); const t = await game(p, (g) => g.riding.ride.t); await p.waitForTimeout(500); assert.equal(await game(p, (g) => g.riding.ride.t), t, "창을 읽는 동안 멈춘다"); await closeAll(p);
+  await p.waitForTimeout(300); assert.equal(await game(p, (g) => g.riding.ride.t), t, "다시 세고 출발한다"); await p.waitForTimeout(2200); assert.ok((await game(p, (g) => g.riding.ride.t)) > t);
+  await p.click(".ride .btn"); assert.equal(await p.textContent(".dialog h2"), "중간에 돌아왔어요"); await p.click("text=가게로"); assert.equal(await p.textContent(".dialog h2"), "골목에서 시작한 한 끼");
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test("물려준 뒤에도 찾은 양념은 양념책에서 바르고 벗길 수 있다", async () => {
+  const { ctx, p } = await open(demoUrl); await closeAll(p); await game(p, (g) => { g.s.taps = 9; g.s.legacy = 1; g.s.menus.yang = 1; g.s.sauces = ["garlic_honey", "mars"]; g.s.sauce = "mars"; g.go("research"); });
+  await p.locator(".row", { hasText: "양념책" }).locator(".buy").tap(); await p.locator(".sauce", { hasText: "화성의 맛" }).locator(".buy").tap(); assert.equal(await game(p, (g) => g.s.sauce), ""); await p.locator(".sauce", { hasText: "화성의 맛" }).locator(".buy").tap(); assert.equal(await game(p, (g) => g.s.sauce), "mars");
+  await ctx.close();
+});
+
+test("배달 중에 앱을 내렸다 와도 그대로 이어지고, 그만두면 거기까지 번 것만 받는다", async () => {
   const { ctx, p, errors } = await open(demoUrl); await closeAll(p); await game(p, (g) => { g.s.menus.yang = 1; g.s.staff.neighbor = 1; g.s.groupAt = 1e12; g.refresh(true); g.rideOut(); });
   await p.waitForSelector(".ride"); await p.waitForTimeout(1500); await game(p, (g) => { g.pause(); const real = Date.now, ms = 40_000; Date.now = () => real() + ms; g.resume(); });
   assert.ok(await p.$(".ride")); await p.click(".ride .btn"); await p.waitForSelector(".dialog"); await p.click("text=가게로"); assert.equal(await p.locator(".ride").count(), 0); assert.equal(await game(p, (g) => g.s.rides), 1);

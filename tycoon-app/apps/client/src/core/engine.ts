@@ -60,7 +60,7 @@ export function rollDay(s: GameState, now: number): void {
 /** 손을 댔다. 너무 빠른 입력이면 받지 않는다. */
 function touch(s: GameState, now: number): boolean {
   if (s.tapBudget < 1) return false;
-  s.tapBudget -= 1; s.actAt = now;
+  s.tapBudget -= 1; s.actAt = now; s.simmerUntil = 0;
   return true;
 }
 export interface TapResult { won: Won; spark: boolean; events: GameEvent[] }
@@ -90,7 +90,7 @@ export function scoop(s: GameState, i: number, now: number): ScoopResult | null 
   const q = quality(s, v, now);
   if (!q) return { ok: false, why: "raw" };
   const before = s.combo, fever = now < s.feverUntil, events: GameEvent[] = [], menu = v.menu, wanted = !s.battle && s.guest?.want === menu;
-  if (q === "crisp") { s.combo++; s.crisps++; }
+  if (q === "crisp") { s.combo++; s.crisps++; } else if (q === "early") s.combo = Math.floor(s.combo / 2); // 기다리지 않고 막 건지면 콤보가 쌓이지 않는다
   s.comboAt = now;
   if (s.combo > s.bestCombo) s.bestCombo = s.combo;
   const p = comboPermille(s, s.combo);
@@ -108,17 +108,18 @@ export function scoop(s: GameState, i: number, now: number): ScoopResult | null 
 
 /* ---------- 배달 ---------- */
 export const rideOpen = (s: GameState) => s.staff.neighbor > 0 || s.legacy > 0;
-export const ridesLeft = (s: GameState, now: number) => (s.ride.day === kstDay(now) ? Math.max(0, RIDE.perDay - s.ride.used) : RIDE.perDay);
+/** 더 늦은 날이 되어야 다시 찬다. 시계를 앞뒤로 돌려도 늘어나지 않는다. */
+export const ridesLeft = (s: GameState, now: number) => (s.ride.day >= kstDay(now) ? Math.max(0, RIDE.perDay - s.ride.used) : RIDE.perDay);
 /** 출발할 때 한 번을 쓴다. 남은 횟수가 없으면 보상 없는 연습이다. */
 export function startRide(s: GameState, now: number): { paid: boolean } | null {
   if (!rideOpen(s) || s.group || s.battle) return null;
   if (!ridesLeft(s, now)) return { paid: false };
   const day = kstDay(now);
-  s.ride = { day, used: s.ride.day === day ? s.ride.used + 1 : 1 };
+  s.ride = s.ride.day >= day ? { day: s.ride.day, used: s.ride.used + 1 } : { day, used: 1 };
   return { paid: true };
 }
-export function finishRide(s: GameState, r: { region: number; coins: number; stars: number; got: readonly IngId[] }, paid: boolean, now: number): { won: Won; best: boolean } {
-  const best = r.coins > (s.rideBest[r.region] ?? 0);
+export function finishRide(s: GameState, r: { region: number; coins: number; stars: number; got: readonly IngId[]; quit?: boolean }, paid: boolean, now: number): { won: Won; best: boolean } {
+  const best = !r.quit && r.coins > (s.rideBest[r.region] ?? 0);
   if (best) s.rideBest[r.region] = r.coins;
   if (!paid) return { won: 0n, best };
   const won = (groupUnit(s, now) * BigInt(r.coins * RIDE.coin + r.stars * RIDE.star) * pm(fxPermille(s, "ride"))) / PM;
@@ -319,6 +320,7 @@ function spendCredits(s: GameState, now: number, events: GameEvent[]): Won {
 }
 /** 기기 시계를 앞으로 돌렸다가 되돌리면 대기 시간이 끝없이 길어진다. 정상 범위로 줄인다. */
 export function clampTimers(s: GameState, now: number): void {
+  if (s.ride.day > kstDay(now + 30 * 86_400_000)) s.ride.day = kstDay(now); // 시계가 크게 틀렸던 폰이 오래 막히지 않게
   s.rushUntil = Math.min(s.rushUntil, now + B.rush.ms);
   s.rushReadyAt = Math.min(s.rushReadyAt, now + B.rush.ms + B.rush.cooldownMs);
   s.jackpotReadyAt = Math.min(s.jackpotReadyAt, now + B.jackpot.cooldownMs);

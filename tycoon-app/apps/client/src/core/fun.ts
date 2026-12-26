@@ -168,7 +168,7 @@ export function funTick(s: GameState, dt: number, now: number): FunEvent[] {
   if (!busy && !s.spark && s.playMs >= s.sparkAt && active(s, now, 4000)) {
     const [lo, hi] = F.spark.gap, often = fxPermille(s, "spark") / 1000;
     s.spark = { from: now, until: now + F.spark.lifeMs, x: rand(s) };
-    s.sparkAt = s.playMs + F.spark.lifeMs + Math.round((lo + rand(s) * (hi - lo)) / often);
+    s.sparkAt = s.playMs + Math.max(F.spark.lifeMs + 300, Math.round((F.spark.lifeMs + lo + rand(s) * (hi - lo)) / often));
     ev.push({ type: "spark" });
   }
   if (s.hen && now >= s.hen.until) { s.hen = null; s.henAt = nextHen(s); ev.push({ type: "hen_gone" }); }

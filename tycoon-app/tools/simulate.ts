@@ -25,7 +25,7 @@ const income = () => E.batchValue(s, "fried", now) + E.autoPerSec(s);
 const seenBy = { ride: 0, burnt: 0, hen: 0, group: 0, battleTry: 0, battleLost: 0, fever: 0, star: 0 };
 let skill = 11; const chance = (p: number) => { skill = (skill * 48271) % 2147483647; return skill / 2147483647 < p; }; // 황금 조각 6할, 황금닭 7할을 잡는다
 let dodge = false, quiet = 0, longest = 0;
-const step = 50; let session = 40 * 60_000, used = 0;
+const step = 50; let session = 40 * 60_000, used = 0, sparkSeen = 0;
 while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
   now += step; used += step;
   for (const e of E.tick(s, step, now).events) {
@@ -46,7 +46,7 @@ while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
   heatAcc += (who.heat * step) / 1000;
   if (now >= busyUntil && !s.group) {
     if (s.hen && !dodge) { const h = E.hitHen(s, now); if (h) { busyUntil = now + 260; note(h.events); if (h.caught) seenBy.hen++; } }
-    else if (s.spark && now - s.spark.from > 550 && now - s.spark.from < 550 + step) { if (chance(who.spark)) { note(E.tap(s, now, true)?.events ?? []); busyUntil = now + 300; } }
+    else if (s.spark && s.spark.from !== sparkSeen && now - s.spark.from >= 550) { sparkSeen = s.spark.from; if (chance(who.spark)) { note(E.tap(s, now, true)?.events ?? []); busyUntil = now + 300; } }
     else {
       const i = s.vats.map((v, k) => ({ v, k })).filter(({ v, k }) => k < E.vatsOpen(s) && !v.wait && v.p >= Math.min(aim[k] ?? 1, E.resting(s, now) ? 1 : 9)).sort((a, b) => b.v.p - a.v.p)[0]?.k;
       if (i !== undefined) { const r = E.scoop(s, i, now); if (r?.ok) { got[r.quality]++; note(r.events); mark("첫 건지기"); } busyUntil = now + who.gap * (0.7 + 0.6 * ((skill % 1000) / 1000)); }
@@ -55,7 +55,7 @@ while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
   }
   if (s.playMs % 5000 < step) {
     if (E.mixOpen(s)) { const x = SAUCES.find((q) => !s.sauces.includes(q.id) && q.mix.every((m) => s.pantry[m] > 0)); if (x) { if (chance(0.5)) { E.mix(s, x.mix); mark("첫 양념"); mark(`양념 ${s.sauces.length}가지`); E.wearSauce(s, [...s.sauces].map((id) => E.sauceOf(id)).sort((a, b) => (LIKE.indexOf(a.fx) + 99) % 99 - (LIKE.indexOf(b.fx) + 99) % 99 || b.plus - a.plus)[0]!.id); } else for (const m of x.mix) s.pantry[m]--; } }
-    if (E.rideOpen(s) && E.ridesLeft(s, now) && !s.group && !s.battle) { const d = E.startRide(s, now); if (d?.paid) { const extra = [0, 1, 2].map(() => (["garlic", "chili", "honey", "soy"] as const)[skill % 4]!); E.finishRide(s, { region: s.regions - 1, coins: who.gap > 800 ? 14 : 24, stars: who.gap > 800 ? 2 : 3, got: extra }, true, now); seenBy.ride++; mark("첫 배달"); s.playMs += 34_000; now += 34_000; quiet = 0; } }
+    if (E.rideOpen(s) && E.ridesLeft(s, now) && !s.group && !s.battle) { const d = E.startRide(s, now); if (d?.paid) { const extra = [0, 1, 2, 3, 4, 5].map(() => (["garlic", "chili", "honey", "soy"] as const)[skill % 4]!); E.finishRide(s, { region: s.regions - 1, coins: who.gap > 800 ? 40 : 36, stars: who.gap > 800 ? 1 : 3, got: extra }, true, now); seenBy.ride++; mark("첫 배달"); s.playMs += 34_000; now += 34_000; quiet = 0; } }
   }
   quiet += step; longest = Math.max(longest, quiet);
   if (only) { s.cards = only === "none" ? [] : [only as CardId]; s.offer = []; }
@@ -79,4 +79,4 @@ while ((now - t0) / 3600000 < hours * 24 && !E.canInherit(s)) {
   }
   if (used >= session && !s.battle) { used = 0; session = 20 * 60_000; now += 5 * 3_600_000; const o = E.offline(s, now); if (o) E.claimOffline(s, o, now); }
 }
-console.log(log.join("\n")); console.log(`끝: 플레이 ${(s.playMs / 3600000).toFixed(1)}시간, 실제 ${((now - t0) / 86400000).toFixed(1)}일, 도감 ${E.dexTotal(s)}/${72}별, 황금닭 ${seenBy.hen}, 단체 ${seenBy.group}, 피버 ${seenBy.fever}, 대결 ${seenBy.battleTry}번 중 ${seenBy.battleLost}번 짐, 큰 사건 없는 가장 긴 시간 ${(longest / 60000).toFixed(1)}분, 물려주기 가능 ${E.canInherit(s)}, 배달 ${seenBy.ride}, 양념 ${s.sauces.length}/24, 바삭 ${got.crisp} 그냥 ${got.early} 늦음 ${got.late} 탐 ${seenBy.burnt}, 최고 콤보 ${s.bestCombo}, 튀김기 ${s.fryer}, 메뉴 ${Object.values(s.menus)}, 가족 ${Object.values(s.staff)}`);
+console.log(log.join("\n")); console.log(`끝: 플레이 ${(s.playMs / 3600000).toFixed(1)}시간, 실제 ${((now - t0) / 86400000).toFixed(1)}일, 도감 ${E.dexTotal(s)}/${72}별, 황금닭 ${seenBy.hen}, 황금 조각 ${s.sparks}, 단체 ${seenBy.group}, 피버 ${seenBy.fever}, 대결 ${seenBy.battleTry}번 중 ${seenBy.battleLost}번 짐, 큰 사건 없는 가장 긴 시간 ${(longest / 60000).toFixed(1)}분, 물려주기 가능 ${E.canInherit(s)}, 배달 ${seenBy.ride}, 양념 ${s.sauces.length}/24, 바삭 ${got.crisp} 그냥 ${got.early} 늦음 ${got.late} 탐 ${seenBy.burnt}, 최고 콤보 ${s.bestCombo}, 튀김기 ${s.fryer}, 메뉴 ${Object.values(s.menus)}, 가족 ${Object.values(s.staff)}`);

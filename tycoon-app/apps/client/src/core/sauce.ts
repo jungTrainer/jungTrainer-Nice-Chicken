@@ -16,32 +16,21 @@ export function giftRegion(s: GameState, region: number, n: number): void { for 
 
 export type MixResult =
   | { type: "found"; id: SauceId } | { type: "again"; id: SauceId }
-  /** near: 재료 하나만 다르면 1, 한 가지가 모자라거나 남으면 2, 아니면 0 */
-  | { type: "miss"; near: 0 | 1 | 2; tried: boolean };
+  /** aim: 지금 펼친 단서의 양념과 재료 몇 가지가 같은지, need: 그 양념의 재료 가짓수 */
+  | { type: "miss"; same: number; need: number; tried: boolean };
 /** 이미 만들어 본 조합은 재료를 쓰지 않는다. 재료가 모자라거나 2~3가지가 아니면 null */
-export function mix(s: GameState, list: readonly IngId[]): MixResult | null {
+export function mix(s: GameState, list: readonly IngId[], aim: SauceId | null = null): MixResult | null {
   const set = [...new Set(list)];
   if (!mixOpen(s) || set.length !== list.length || set.length < 2 || set.length > 3) return null;
   const key = mixKey(set), id = bookKeys.get(key);
   if (id && s.sauces.includes(id)) return { type: "again", id };
-  const near = id ? 0 : nearness(s, set);
-  if (s.tried.includes(key)) return { type: "miss", near, tried: true };
+  const goal: readonly IngId[] = aim ? sauceOf(aim).mix : [], miss = { type: "miss", same: set.filter((x) => goal.includes(x)).length, need: goal.length } as const;
+  if (s.tried.includes(key)) return { ...miss, tried: true };
   if (set.some((x) => s.pantry[x] < 1)) return null;
   for (const x of set) s.pantry[x]--;
-  if (!id) { s.tried.push(key); return { type: "miss", near, tried: false }; }
+  if (!id) { s.tried.push(key); return { ...miss, tried: false }; }
   s.sauces.push(id);
   return { type: "found", id };
-}
-/** 아직 못 찾은 양념 가운데 가장 가까운 것과 견준다. */
-function nearness(s: GameState, set: readonly IngId[]): 0 | 1 | 2 {
-  let best: 0 | 1 | 2 = 0;
-  for (const x of SAUCES) {
-    if (s.sauces.includes(x.id) || !clueOpen(s, x.id)) continue;
-    const mixIds: readonly IngId[] = x.mix, same = set.filter((i) => mixIds.includes(i)).length;
-    if (same === Math.min(set.length, mixIds.length) && set.length !== mixIds.length) return 2;
-    if (same === mixIds.length - 1 && set.length === mixIds.length && same >= 2) best = 1;
-  }
-  return best;
 }
 export function wearSauce(s: GameState, id: SauceId | ""): boolean {
   if (id && !s.sauces.includes(id)) return false;

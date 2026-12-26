@@ -118,7 +118,7 @@ export class Scene {
     if (v.hen) { const [x, y] = henPos(v.hen.at, v.hen.hits), back = v.hen.at >= 0.45 && v.hen.at < 0.7; this.flip(`hen_${Math.floor(t / 90) % 2}` as Sprite, x, y, back); if (!this.calm) this.put("spark", x + ((Math.floor(t / 70) * 7) % 28), y - ((Math.floor(t / 90) * 5) % 22)); }
     for (let k = 0; k < v.vats.length; k++) this.drawVat(t, v, k);
     if (v.spark) {
-      const [x, y] = sparkPos(v.spark.at, v.spark.x), k = Math.floor(t / 80) % 2;
+      const [x, y] = sparkPos(v.spark.at, v.spark.x), k = this.calm ? 1 : Math.floor(t / 80) % 2;
       g.fillStyle = k ? "rgba(255,246,208,.75)" : "rgba(255,211,78,.6)";
       if (v.spark.live) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + (k ? 0.4 : 0), R = 13 + k * 2; g.fillRect(Math.round(x + Math.cos(a) * R) - 1, Math.round(y + Math.sin(a) * R) - 1, 3, 3); }
       this.mid("gold", x, y + 10);
@@ -154,7 +154,7 @@ export class Scene {
       const [ripe, lo, hi, burn] = v.zone, fall = Math.min(1, (t - this.dropAt[i]!) / 150), p = d.p, crisp = d.stage === "crisp";
       const [key, color] = d.stage === "raw" ? (p < ripe * 0.55 ? ["r", "rgba(250,236,208,.72)"] : ["q", "rgba(248,226,186,.48)"]) : d.stage === "early" ? ["e", "rgba(248,226,186,.2)"] : crisp ? ["", ""] : p < (hi + burn) / 2 ? ["l", "rgba(48,20,8,.36)"] : ["b", "rgba(34,14,8,.62)"];
       const img = this.tinted(d.menu, key!, color!), bob = this.calm ? 0 : crisp ? Math.floor(t / 90) % 2 : boil, y = top + 15 - (1 - fall) * 16;
-      if (crisp) { g.fillStyle = Math.floor(t / 110) % 2 ? "rgba(255,240,150,.9)" : "rgba(255,211,78,.65)"; g.fillRect(x + 7, top - 7, VAT.w - 14, 18); g.fillRect(x + 3, top - 4, VAT.w - 6, 14); }
+      if (crisp) { g.fillStyle = this.calm || Math.floor(t / 110) % 2 ? "rgba(255,240,150,.9)" : "rgba(255,211,78,.65)"; g.fillRect(x + 7, top - 7, VAT.w - 14, 18); g.fillRect(x + 3, top - 4, VAT.w - 6, 14); }
       g.drawImage(img, Math.round(x + 3), Math.round(y - img.height - 1 + bob)); g.drawImage(img, Math.round(x + VAT.w - 3 - img.width), Math.round(y - img.height - bob));
       g.fillStyle = "#E8962B"; g.fillRect(x + 4, top + 12, VAT.w - 8, 3); g.fillStyle = "#FFE9A8";
       if (!this.calm) for (let k = 0; k < 5; k++) g.fillRect(x + 5 + ((k * 7 + Math.floor(t / 110) * 5) % (VAT.w - 11)), top + 11 + ((k + boil) % 3), 2, 1);
@@ -168,7 +168,7 @@ export class Scene {
         g.fillStyle = "#6B4A34"; g.fillRect(bx, by, w, 6);
         g.fillStyle = "#D98A3A"; g.fillRect(bx + at(ripe), by, at(burn) - at(ripe), 6);
         g.fillStyle = "#C92C22"; g.fillRect(bx + at(hi), by, w - at(hi), 6);
-        g.fillStyle = crisp && Math.floor(t / 110) % 2 ? "#FFFFFF" : "#FFE14A"; g.fillRect(bx + at(lo), by, at(hi) - at(lo), 6);
+        g.fillStyle = crisp && !this.calm && Math.floor(t / 110) % 2 ? "#FFFFFF" : "#FFE14A"; g.fillRect(bx + at(lo), by, at(hi) - at(lo), 6);
         const nx = bx + Math.min(w - 2, at(p)); g.fillStyle = "#2B1A12"; g.fillRect(nx - 1, by - 2, 4, 10); g.fillStyle = "#FFFFFF"; g.fillRect(nx, by - 1, 2, 8);
       }
     }

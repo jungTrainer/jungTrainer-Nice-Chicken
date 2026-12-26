@@ -18,8 +18,10 @@ export function crispRange(s: GameState): [number, number] {
   return [Math.max(R.ripe + 0.02, 1 - half), Math.min(R.burn - 0.05, 1 + half)];
 }
 const fever = (s: GameState, now: number) => now < s.feverUntil;
-/** 불이 약해 타지 않는 때: 손을 쉬거나 물건을 고르는 동안. 피버와 주문 폭주 때도 타지 않는다. */
-export const resting = (s: GameState, now: number) => !s.battle && (now < s.simmerUntil || now - s.actAt > R.idleMs || (s.taps < 5 && !s.legacy));
+/** 물건을 고르는 동안: 익지도 타지도 않고 그대로 멈춘다. */
+export const simmering = (s: GameState, now: number) => !s.battle && now < s.simmerUntil;
+/** 불이 약해 바삭한 채로 기다리는 때: 손을 오래 쉬거나 아직 배우는 동안 */
+export const resting = (s: GameState, now: number) => !s.battle && (now - s.actAt > R.idleMs || (s.taps < 5 && !s.legacy));
 export const cookSpeed = (s: GameState, now: number) => {
   const f = foe(s), gust = f?.gust ? 1 + 0.55 * Math.sin((now - s.battle!.startsAt) / 900) : 1;
   return (1 + s.heat * R.heatSpeed) * (fever(s, now) ? R.feverSpeed : 1) * (now < s.rushUntil ? R.rushSpeed : 1) * (fxPermille(s, "cook") / 1000) * (f?.speed ?? 1) * gust;
@@ -42,7 +44,8 @@ const helpers = (s: GameState) => STAFF.filter((x) => s.staff[x.id] > 0).length;
 export function fryTick(s: GameState, dt: number, now: number, ev: FryEvent[], sell: (v: Vat) => bigint): void {
   s.heat = Math.max(0, s.heat - (R.cool * dt) / 1000);
   if (s.group || (s.battle && now < s.battle.startsAt)) return;
-  const rest = resting(s, now), safe = fever(s, now) || now < s.rushUntil, family = autoPerSec(s) > 0n, idle = !s.battle && now - s.actAt > R.idleMs, speed = cookSpeed(s, now), n = vatsOpen(s);
+  if (simmering(s, now)) { if (s.combo) s.comboAt += dt; return; }
+  const rest = resting(s, now), safe = fever(s, now) || now < s.rushUntil, family = autoPerSec(s) > 0n, idle = !s.battle && now - s.actAt > R.helpMs, speed = cookSpeed(s, now), n = vatsOpen(s);
   s.vats.forEach((v, i) => {
     if (i >= n) return;
     if (v.wait > 0) {
@@ -66,4 +69,4 @@ export function fryTick(s: GameState, dt: number, now: number, ev: FryEvent[], s
     ev.push({ type: "burnt", vat: i, lost }); reload(v, R.smokeMs);
   });
 }
-export function simmer(s: GameState, now: number): void { s.simmerUntil = now + R.simmerMs; if (s.combo) s.comboAt = now; }
+export function simmer(s: GameState, now: number): void { s.simmerUntil = now + R.simmerMs; }

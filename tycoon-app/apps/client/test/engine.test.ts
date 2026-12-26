@@ -34,11 +34,22 @@ describe("돈", () => {
 });
 
 describe("튀김 타이밍", () => {
-  it("바삭할 때 건지면 두 배, 일찍 건지면 한 배, 늦으면 0.7배다", () => {
+  it("바삭할 때 건지면 두 배, 늦으면 0.7배, 일찍 건지면 반값에 콤보도 반이다", () => {
     const s = fresh(); s.guestAt = Infinity;
     const at = (p: number) => { cook(s, 0, p); s.combo = 0; const r = got(E.scoop(s, 0, T0)); return [r.quality, r.won]; };
-    expect(at(0.8)).toEqual(["early", 7_500n]); expect(at(1)).toEqual(["crisp", 15_000n]); expect(at(1.3)).toEqual(["late", 5_250n]);
-    expect(s.money).toBe(27_750n); expect(s.taps).toBe(8); expect(s.crisps).toBe(1);
+    expect(at(0.8)).toEqual(["early", 3_750n]); expect(at(1)).toEqual(["crisp", 15_000n]); expect(at(1.3)).toEqual(["late", 5_250n]);
+    s.combo = 9; cook(s, 0, 0.75); expect(got(E.scoop(s, 0, T0)).combo).toBe(4);
+    expect(s.taps).toBe(9); expect(s.crisps).toBe(1);
+  });
+  it("막 건지는 것보다 때를 맞추는 쪽이 같은 손놀림에서 절반 넘게 더 번다", () => {
+    for (const regions of [1, 5]) { const run = (aim: number) => { const s = rich((x) => { x.money = 0n; x.taps = 9; x.regions = regions; for (const m of MENUS) if (m.region < regions) x.menus[m.id] = 1; quiet(x); }); play(s, T0, 300_000, 450, { aim }); return Number(s.money); }; expect(run(1) / run(FRY.ripe), `지점 ${regions}`).toBeGreaterThan(1.5); }
+  });
+  it("목록을 계속 눌러 불을 줄이면 익지도 않으므로 이득이 없다", () => {
+    const s = fresh(); s.taps = 9; s.actAt = T0; quiet(s); cook(s, 0, 0.9); s.combo = 5; s.comboAt = T0;
+    for (let t = 50; t < 9_000; t += 50) { if (t % 3_000 === 0 || t === 50) E.simmer(s, T0 + t); E.tick(s, 50, T0 + t); }
+    expect(s.vats[0]!.p).toBeLessThan(0.93); expect(s.combo).toBe(5); E.tap(s, T0 + 9_000); E.tick(s, 100, T0 + 9_100); expect(s.vats[0]!.p).toBeGreaterThan(0.93);
+  });
+  it("가장 오래 익는 메뉴도 손을 쉬는 것으로 치기 전에 탄다", () => { expect(Math.max(...Object.values(COOK)) * FRY.burn).toBeLessThan(FRY.idleMs); expect(FRY.helpMs).toBeGreaterThan(FRY.idleMs); 
   });
   it("덜 익은 것은 건지지 않고 그대로 둔다", () => {
     const s = fresh(); cook(s, 0, 0.5);
@@ -67,10 +78,10 @@ describe("튀김 타이밍", () => {
     expect(s.burns).toBe(0); expect(s.vats[0]!.p).toBe(1); expect(got(E.scoop(s, 0, T0 + 20_000)).quality).toBe("crisp");
     s.taps = 2; expect(E.vatsOpen(s)).toBe(2); s.taps = 5; expect(E.vatsOpen(s)).toBe(3);
   });
-  it("손을 쉬거나 물건을 고르면 약불이 되어 기다린다", () => {
+  it("물건을 고르면 멈추고, 손을 오래 쉬면 바삭한 채로 기다린다", () => {
     const s = rich((x) => { x.taps = 9; x.actAt = T0; }); s.guestAt = Infinity; s.combo = 9; s.comboAt = T0; cook(s, 0, 0.9);
     E.simmer(s, T0); for (let t = 50; t <= FRY.simmerMs - 100; t += 50) E.tick(s, 50, T0 + t);
-    expect(s.vats[0]!.p).toBe(1); expect(s.combo).toBe(9);
+    expect(s.vats[0]!.p).toBe(0.9); expect(s.combo).toBe(9);
     const idle = fresh(); idle.taps = 9; idle.actAt = 0; cook(idle, 0, 0.9); for (let t = 50; t < 30_000; t += 50) E.tick(idle, 50, T0 + t); expect(idle.vats[0]!.p).toBe(1); expect(idle.burns).toBe(0);
   });
   it("창을 읽는 동안(paused)에는 익지 않는다", () => { const s = fresh(); s.actAt = T0; cook(s, 0, 0.9); for (let t = 100; t < 9_000; t += 100) E.tick(s, 100, T0 + t, true); expect(s.vats[0]!.p).toBe(0.9); });
@@ -79,13 +90,13 @@ describe("튀김 타이밍", () => {
     const ev = E.tick(s, 100, T0 + 100).events;
     expect(ev.filter((e) => e.type === "rescued")).toHaveLength(1); expect(ev.filter((e) => e.type === "burnt")).toHaveLength(1);
     const a = rich((x) => { x.menus.yang = 1; x.staff.neighbor = 1; x.taps = 9; }); quiet(a); const m = a.money; let helped = 0;
-    for (let t = 50; t <= 60_000; t += 50) helped += E.tick(a, 50, T0 + t).events.filter((e) => e.type === "helped").length;
-    expect(helped).toBeGreaterThan(5); expect(a.money - m).toBe(E.autoPerSec(a) * 60n);
+    for (let t = 50; t <= 90_000; t += 50) helped += E.tick(a, 50, T0 + t).events.filter((e) => e.type === "helped").length;
+    expect(helped).toBeGreaterThan(5); expect(a.money - m).toBe(E.autoPerSec(a) * 90n);
   });
-  it("바삭하게 이으면 콤보 배율이 오르고, 그냥 건지면 그대로다", () => {
+  it("바삭하게 이으면 콤보 배율이 오르고, 늦게 건지면 그대로다", () => {
     const s = fresh(); s.guestAt = Infinity; let last = 0n;
     for (let i = 0; i < 5; i++) { s.tapBudget = 5; cook(s, 0, 1); last = got(E.scoop(s, 0, T0 + i * 900)).won; }
-    expect(last).toBe(18_000n); cook(s, 0, 0.8); expect(got(E.scoop(s, 0, T0 + 5000)).combo).toBe(5);
+    expect(last).toBe(18_000n); cook(s, 0, 1.3); expect(got(E.scoop(s, 0, T0 + 5000)).combo).toBe(5);
   });
   it("1초에 20번보다 빠른 입력은 받지 않는다", () => {
     const s = fresh(); let ok = 0;
@@ -544,13 +555,12 @@ describe("양념 조합", () => {
     expect(s.pantry).toMatchObject({ garlic: 8, honey: 8, soy: 9 }); expect(E.pieceValue(s)).toBe((before * 102n) / 100n);
     expect(E.mix(s, ["garlic", "honey"])).toEqual({ type: "again", id: "garlic_honey" }); expect(s.pantry.garlic).toBe(8);
   });
-  it("틀리면 얼마나 가까운지 알려 주고, 같은 조합을 또 섞어도 재료를 쓰지 않는다", () => {
+  it("틀리면 보고 있는 단서와 얼마나 맞는지 알려 주고, 같은 조합을 또 섞어도 재료를 쓰지 않는다", () => {
     const s = ready();
-    expect(E.mix(s, ["garlic", "soy"])).toEqual({ type: "miss", near: 2, tried: false }); // 할머니 비밀 양념에서 하나 모자람
-    expect(E.mix(s, ["soy", "garlic"])).toEqual({ type: "miss", near: 2, tried: true }); expect(s.pantry).toMatchObject({ garlic: 8, soy: 8 });
-    expect(E.mix(s, ["chili", "garlic", "honey"])).toMatchObject({ type: "miss", near: 2 });
-    for (const id of ["garlic_honey", "chili_garlic", "granny"] as const) s.sauces.push(id);
-    expect(E.mix(s, ["chili", "soy"])).toEqual({ type: "miss", near: 0, tried: false });
+    expect(E.mix(s, ["garlic", "soy"], "granny")).toEqual({ type: "miss", same: 2, need: 3, tried: false });
+    expect(E.mix(s, ["soy", "garlic"], "soy_honey")).toEqual({ type: "miss", same: 1, need: 2, tried: true }); expect(s.pantry).toMatchObject({ garlic: 8, soy: 8 });
+    expect(E.mix(s, ["chili", "garlic", "honey"], "granny")).toMatchObject({ same: 2, need: 3 }); expect(E.mix(s, ["chili", "soy"], "garlic_honey")).toMatchObject({ same: 0, need: 2 });
+    expect(E.mix(s, ["honey", "chili"])).toEqual({ type: "miss", same: 0, need: 0, tried: false }); expect(E.mix(s, ["garlic", "honey"], "granny")).toMatchObject({ type: "found", id: "garlic_honey" });
   });
   it("재료가 없거나 가짓수가 틀리면 아무 일도 없다", () => {
     const s = ready(); s.pantry.soy = 0; const before = serialize(s);
@@ -584,30 +594,33 @@ describe("배달 달리기", () => {
     const m = s.money; expect(E.finishRide(s, { region: 0, coins: 50, stars: 3, got: ["honey"] }, false, T0)).toEqual({ won: 0n, best: true }); expect(s.money).toBe(m); expect(s.pantry.honey).toBe(0);
     expect(E.ridesLeft(s, Date.UTC(2026, 0, 1, 15, 0))).toBe(3);
     expect(E.ridesLeft(deserialize(serialize(s), T0)!, T0)).toBe(0); // 껐다 켜도 그대로
+    const day = 86_400_000; for (let i = 0; i < 3; i++) E.startRide(s, T0 + day); expect(E.ridesLeft(s, T0)).toBe(0); expect(E.startRide(s, T0)).toEqual({ paid: false }); expect(E.ridesLeft(s, T0 + day)).toBe(0); // 시계를 앞뒤로 돌려도 늘지 않는다
+    s.ride.day = "2099-01-01"; E.clampTimers(s, T0); expect(E.ridesLeft(s, T0 + day)).toBe(3); // 크게 틀렸던 시계는 풀어 준다
   });
   it("도착하면 동전과 별만큼 벌고 재료를 받는다", () => {
     const s = rich((x) => { x.staff.neighbor = 1; }), m = s.money, unit = E.groupUnit(s, T0);
     expect(E.finishRide(s, { region: 0, coins: 20, stars: 3, got: ["honey", "honey", "soy"] }, true, T0)).toEqual({ won: unit * BigInt(20 * RIDE.coin + 3 * RIDE.star), best: true });
-    expect(s.money - m).toBe(unit * 235n); expect(s.pantry).toMatchObject({ honey: 2, soy: 1 }); expect(s.rides).toBe(1);
+    expect(s.money - m).toBe(unit * BigInt(20 * RIDE.coin + 3 * RIDE.star)); expect(s.pantry).toMatchObject({ honey: 2, soy: 1 }); expect(s.rides).toBe(1);
   });
-  it("30초에 끝나고, 어떤 길이든 부딪히지 않고 지나갈 수 있다", () => {
-    let coins = 0;
-    for (let seed = 1; seed <= 120; seed++) {
-      const r = newRide(seed % 6, seed); let t = 0;
-      while (!r.done) {
-        // 가까운 줄부터 보고, 빈 길로 0.12초에 한 칸씩 옮긴다.
-        t += 16; rideStep(r, 16);
-        if (t % 128 >= 16) continue;
-        const near = r.things.filter((x) => x.kind === "block" && x.y > -10).sort((a, b) => a.y - b.y), y = near[0]?.y ?? 999, row = near.filter((x) => Math.abs(x.y - y) < 2).map((x) => x.lane), here = r.things.filter((x) => x.kind === "block" && x.y > -12 && x.y < 14).map((x) => x.lane);
-        const want = [0, 1, 2].filter((l) => !row.includes(l)).sort((a, b) => Number(r.things.some((x) => x.kind !== "block" && x.lane === b && Math.abs(x.y - y) < 20)) - Number(r.things.some((x) => x.kind !== "block" && x.lane === a && Math.abs(x.y - y) < 20)) || Math.abs(a - r.lane) - Math.abs(b - r.lane))[0]!;
-        const dir = Math.sign(want - r.lane) as -1 | 0 | 1; if (dir && !here.includes(r.lane + dir)) steer(r, dir);
-      }
-      expect(r.warm, `씨앗 ${seed}`).toBe(RIDE.warmth); expect(r.t).toBeGreaterThanOrEqual(RIDE.ms); expect(r.t).toBeLessThan(RIDE.ms + 20); coins += r.coins;
+  /** 가까운 줄의 빈 길로 0.13초에 한 칸씩만 옮기는 손님 */
+  const careful = (region: number, seed: number) => {
+    const r = newRide(region, seed), bad = (x: (typeof r.things)[number]) => x.kind === "block" && !x.gone && !(x.trick && (region === 2 || region === 3)), lanes = (x: (typeof r.things)[number]) => x.walk ?? [x.lane], far = (x: (typeof r.things)[number]) => (x.trick && region === 4 ? x.y / RIDE.fast : x.y); // 급한 것도 제 줄과 함께 닿는다
+    for (let t = 0; !r.done; ) {
+      t += 16; rideStep(r, 16); if (t % 128 >= 16) continue;
+      const near = r.things.filter((x) => bad(x) && x.y > -10).sort((a, b) => far(a) - far(b)), y = near[0] ? far(near[0]) : 999, row = near.filter((x) => Math.abs(far(x) - y) < 6).flatMap(lanes), here = r.things.filter((x) => bad(x) && x.y > -12 && x.y < 14).flatMap(lanes);
+      const want = [0, 1, 2].filter((l) => !row.includes(l)).sort((a, b) => Math.abs(a - r.lane) - Math.abs(b - r.lane))[0]!, dir = Math.sign(want - r.lane) as -1 | 0 | 1; if (dir && !here.includes(r.lane + dir)) steer(r, dir);
     }
-    expect(coins / 120).toBeGreaterThan(15);
+    return r;
+  };
+  it("30초에 끝나고, 여섯 길 모두 부딪히지 않고 지나갈 수 있다", () => {
+    for (let region = 0; region < 6; region++) { let clean = 0; for (let seed = 1; seed <= 60; seed++) { const r = careful(region, seed); clean += +(r.warm === RIDE.warmth); expect(r.t).toBeGreaterThanOrEqual(RIDE.ms); expect(r.t).toBeLessThan(RIDE.ms + 20); } expect(clean, `길 ${region}`).toBeGreaterThanOrEqual(58); }
+  });
+  it("길마다 다른 일이 일어난다", () => {
+    const seen = (region: number) => { const all = new Set<string>(); for (let seed = 1; seed < 12; seed++) { const r = newRide(region, seed); while (!r.done) { const t = r.things.find((x) => x.trick && !x.gone && x.y < 26 && x.y > 11); if (t) { const d = Math.sign(Math.round(t.lane) - r.lane) as -1 | 0 | 1; if (d) steer(r, d); } if (r.things.some((x) => x.walk)) all.add("walk"); for (const e of rideStep(r, 16)) all.add(e.type); } } return all; };
+    expect(ROADS.map((x) => x.trick)).toEqual(["slide", "walk", "fly", "double", "fast", "drop"]); expect(seen(0)).toContain("slide"); expect(seen(1)).toContain("walk"); expect(seen(2)).toContain("fly"); expect(seen(3)).toContain("bonus"); expect(seen(4)).not.toContain("fly");
   });
   it("부딪히면 식고 잠깐은 다시 부딪히지 않으며, 다 식어도 별 하나는 받는다", () => {
-    const r = newRide(0, 5); const hits: number[] = [];
+    const r = newRide(5, 5); const hits: number[] = [];
     while (!r.done) { if (r.things.some((x) => x.kind === "block" && !x.gone && x.y < 30 && x.y > 12)) { const b = r.things.find((x) => x.kind === "block" && !x.gone && x.y < 30 && x.y > 12)!; const d = Math.sign(b.lane - r.lane) as -1 | 0 | 1; if (d) steer(r, d); } if (rideStep(r, 16).some((e) => e.type === "hit")) hits.push(r.t); }
     expect(hits.length).toBeGreaterThan(3); for (let i = 1; i < hits.length; i++) expect(hits[i]! - hits[i - 1]!).toBeGreaterThanOrEqual(RIDE.hurtMs); expect(r.warm).toBe(0); expect(rideStars(r)).toBe(1);
   });
