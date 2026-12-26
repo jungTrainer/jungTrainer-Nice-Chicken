@@ -38,11 +38,13 @@ export function showMix(dialogs: Dialogs, s: GameState, on: MixHooks) {
   };
   /** 끌어다 놓거나, 그냥 눌러도 들어간다. */
   const drag = (b: HTMLElement, id: IngId) => {
-    let ghost: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false;
-    b.addEventListener("pointerdown", (e) => { if (e.button) return; x0 = e.clientX; y0 = e.clientY; moved = false; b.setPointerCapture(e.pointerId); });
+    let ghost: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false, pan = false;
+    b.addEventListener("pointerdown", (e) => { if (e.button) return; x0 = e.clientX; y0 = e.clientY; moved = pan = false; b.setPointerCapture(e.pointerId); });
     b.addEventListener("pointermove", (e) => {
       if (!b.hasPointerCapture(e.pointerId)) return;
-      if (!ghost && Math.hypot(e.clientX - x0, e.clientY - y0) > 9 && s.pantry[id] && !busy) { moved = true; ghost = h("span", { class: "ghost" }, icon(`n_${id}`, 3)); document.body.append(ghost); }
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (!ghost && grid.classList.contains("wide") && Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy)) pan = true; // 옆으로 밀면 재료 칸을 넘긴다
+      if (!ghost && !pan && Math.hypot(dx, dy) > 9 && s.pantry[id] && !busy) { moved = true; ghost = h("span", { class: "ghost" }, icon(`n_${id}`, 3)); document.body.append(ghost); }
       if (ghost) ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-70%)`;
     });
     const end = (e: PointerEvent, drop: boolean) => {
@@ -51,6 +53,7 @@ export function showMix(dialogs: Dialogs, s: GameState, on: MixHooks) {
       const r = pot.getBoundingClientRect();
       if (e.clientX > r.left - 12 && e.clientX < r.right + 12 && e.clientY > r.top - 24 && e.clientY < r.bottom + 12 && !bowl.includes(id)) add(id);
     };
+    b.addEventListener("touchmove", (e) => { if (ghost && e.cancelable) e.preventDefault(); }, { passive: false }); // 끈 다음에 바로 누른 재료가 무시되지 않게
     b.addEventListener("pointerup", (e) => end(e, true)); b.addEventListener("pointercancel", (e) => end(e, false));
     b.addEventListener("click", () => { if (moved) { moved = false; return; } add(id); });
   };
