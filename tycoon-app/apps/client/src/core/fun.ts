@@ -124,7 +124,7 @@ export function pickCard(s: GameState, id: CardId): boolean {
 
 /* ---------- 라이벌 대결 ---------- */
 export const rivalReady = (s: GameState) => !s.battle && !s.group && s.stories >= s.regions && s.rivals < s.regions;
-export const battleGoal = (s: GameState, i: number) => Math.round(RIVALS[i]!.goal * 1000 * Math.max(F.battle.minEase, F.battle.ease ** s.battleLosses));
+export const battleGoal = (s: GameState, i: number) => Math.round(RIVALS[i]!.goal * 1000 * Math.max(F.battle.minEase, (s.battleLosses ? F.battle.ease * F.battle.easeMore ** (s.battleLosses - 1) : 1)));
 export function startBattle(s: GameState, now: number): boolean {
   if (!rivalReady(s)) return false;
   const i = s.rivals;

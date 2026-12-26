@@ -20,9 +20,9 @@ export const FUN = {
   /** 이긴 라이벌 하나에 버는 돈 전부 +10%. 가게를 물려줘도 남는다. */
   trophyPermille: 100,
   /** 비법 카드의 힘. 화면의 설명(CARDS)과 같은 숫자여야 하며 테스트가 확인한다. */
-  card: { hand: 2.5, comboTier: [40, 4000], feverX: 2, feverMult: 2, spark: 8, family: 1.4, night: 1.5, research: 4, menuOff: 50, group: 4, special: 4, specialTip: 4, tip: 8, henGap: 0.5, hen: 6 },
+  card: { hand: 2, comboTier: [40, 4000], feverX: 2, feverMult: 2, spark: 8, family: 1.4, night: 1.5, research: 4, menuOff: 50, group: 4, special: 4, specialTip: 4, tip: 8, henGap: 0.5, hen: 6 },
   /** 점수: 바삭 crisp, 그냥 plain(콤보에 따라 2배까지), 타면 burnt를 잃는다. */
-  battle: { ms: 30_000, countdownMs: 3_000, crisp: 3, plain: 1, burnt: 3, rewardMult: 150, feverMult: 2, ease: 0.88, minEase: 0.45 },
+  battle: { ms: 30_000, countdownMs: 3_000, crisp: 3, plain: 1, burnt: 3, rewardMult: 150, feverMult: 2, ease: 0.88, easeMore: 0.8, minEase: 0.45 },
 } as const;
 
 export type Tier = "common" | "rare" | "star";
@@ -68,7 +68,7 @@ export const RIVALS = [
 ] as const;
 
 export const CARDS = [
-  { id: "strong_arm", name: "무쇠 팔", desc: "직접 튀긴 돈 2.5배", kind: "손맛" },
+  { id: "strong_arm", name: "무쇠 팔", desc: "직접 튀긴 돈 2배", kind: "손맛" },
   { id: "long_combo", name: "멈추지 않는 손", desc: "태워도 콤보가 반은 남고, 40콤보부터 4배", kind: "손맛" },
   { id: "hot_fever", name: "불같은 성격", desc: "피버가 2배 길고 2배 세짐", kind: "손맛" },
   { id: "sharp_eye", name: "바삭 감별사", desc: "황금 조각 값 8배", kind: "손맛" },

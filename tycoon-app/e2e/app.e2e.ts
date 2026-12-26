@@ -146,7 +146,7 @@ test("배달하는 동안 이야기 창은 기다리고, 창이 떠 있으면 �
   assert.equal(await p.locator(".ride").count(), 1, "두 번 눌러도 하나만"); assert.equal(await game(p, (g) => g.s.ride.used), 1); await p.waitForTimeout(1200);
   await game(p, (g) => { g.s.regionEarned = 10n ** 12n; }); await p.waitForTimeout(400); assert.equal(await p.locator(".dim").count(), 0, "이야기는 배달이 끝나고 나온다"); assert.equal(await game(p, (g) => g.s.stories), 1);
   await game(p, (g) => g.showMissions()); await p.waitForTimeout(60); const t = await game(p, (g) => g.riding.ride.t); await p.waitForTimeout(500); assert.equal(await game(p, (g) => g.riding.ride.t), t, "창을 읽는 동안 멈춘다"); await closeAll(p);
-  await p.waitForTimeout(300); assert.equal(await game(p, (g) => g.riding.ride.t), t, "다시 세고 출발한다"); await p.waitForTimeout(2200); assert.ok((await game(p, (g) => g.riding.ride.t)) > t);
+  await p.waitForTimeout(300); assert.equal(await game(p, (g) => g.riding.ride.t), t, "다시 세고 출발한다"); await p.waitForTimeout(2200); const u = await game(p, (g) => { g.pause(); g.resume(); return g.riding.ride.t; }); await p.waitForTimeout(400); assert.equal(await game(p, (g) => g.riding.ride.t), u, "잠깐 내렸다 와도 다시 센다"); await p.waitForTimeout(2200); assert.ok((await game(p, (g) => g.riding.ride.t)) > t);
   await p.click(".ride .btn"); assert.equal(await p.textContent(".dialog h2"), "중간에 돌아왔어요"); await p.click("text=가게로"); assert.equal(await p.textContent(".dialog h2"), "골목에서 시작한 한 끼");
   assert.deepEqual(errors, []); await ctx.close();
 });

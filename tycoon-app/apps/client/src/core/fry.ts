@@ -18,8 +18,8 @@ export function crispRange(s: GameState): [number, number] {
   return [Math.max(R.ripe + 0.02, 1 - half), Math.min(R.burn - 0.05, 1 + half)];
 }
 const fever = (s: GameState, now: number) => now < s.feverUntil;
-/** 물건을 고르는 동안: 익지도 타지도 않고 그대로 멈춘다. */
-export const simmering = (s: GameState, now: number) => !s.battle && now < s.simmerUntil;
+/** 물건을 고르는 동안: 덜 익은 것은 건질 수 있게 될 때까지만 익고, 그 뒤로는 멈춘다. 때는 여전히 손으로 맞춰야 한다. */
+export const simmering = (s: GameState, now: number) => !s.battle && now < s.simmerUntil && (s.taps >= 5 || s.legacy > 0) && now >= s.feverUntil && now >= s.rushUntil; // 피버와 주문 폭주는 어차피 타지 않으니 멈추지 않는다
 /** 불이 약해 바삭한 채로 기다리는 때: 손을 오래 쉬거나 아직 배우는 동안 */
 export const resting = (s: GameState, now: number) => !s.battle && (now - s.actAt > R.idleMs || (s.taps < 5 && !s.legacy));
 export const cookSpeed = (s: GameState, now: number) => {
@@ -44,7 +44,7 @@ const helpers = (s: GameState) => STAFF.filter((x) => s.staff[x.id] > 0).length;
 export function fryTick(s: GameState, dt: number, now: number, ev: FryEvent[], sell: (v: Vat) => bigint): void {
   s.heat = Math.max(0, s.heat - (R.cool * dt) / 1000);
   if (s.group || (s.battle && now < s.battle.startsAt)) return;
-  if (simmering(s, now)) { if (s.combo) s.comboAt += dt; return; }
+  const slow = simmering(s, now); if (slow && s.combo) s.comboAt += dt;
   const rest = resting(s, now), safe = fever(s, now) || now < s.rushUntil, family = autoPerSec(s) > 0n, idle = !s.battle && now - s.actAt > R.helpMs, speed = cookSpeed(s, now), n = vatsOpen(s);
   s.vats.forEach((v, i) => {
     if (i >= n) return;
@@ -56,6 +56,7 @@ export function fryTick(s: GameState, dt: number, now: number, ev: FryEvent[], s
     }
     const before = v.p;
     v.p += (dt * speed) / COOK[v.menu];
+    if (slow) { v.p = Math.max(before, Math.min(v.p, R.ripe)); return; }
     if (rest) v.p = Math.max(before, Math.min(v.p, 1));
     else if (safe) v.p = Math.max(before, Math.min(v.p, R.burn - 0.12));
     if (idle && family && v.p >= 1) { ev.push({ type: "helped", vat: i, menu: v.menu }); reload(v, R.dropMs + 500); return; } // 수익은 '가족이 버는 돈'에 이미 들어 있다

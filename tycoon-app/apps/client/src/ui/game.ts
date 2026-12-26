@@ -62,7 +62,7 @@ export class Game {
   private raf = 0; private fired = false;
   /** 배달하는 동안 일어난 일. 길을 가리지 않게 돌아온 뒤에 알려 준다. */
   private later: E.GameEvent[] = [];
-  private riding: { close(): void } | null = null;
+  private riding: { close(): void; pause(): void } | null = null;
 
   constructor(d: GameDeps) {
     this.d = d; this.s = d.state; this.hintTaps = d.state.taps;
@@ -148,6 +148,7 @@ export class Game {
   }
   pause() {
     if (!this.running) return;
+    this.riding?.pause();
     this.running = false; cancelAnimationFrame(this.raf); // 다시 켤 때 그리기가 겹치지 않게
     this.press.clear();
     if (this.s.battle) { E.quitBattle(this.s); this.toast("대결을 멈췄어요. 지점에서 다시 도전할 수 있어요.", "swords"); } // 앱을 내린 것은 진 것으로 치지 않는다
@@ -408,6 +409,7 @@ export class Game {
   private toast(text: string, pic: Sprite, low = false) {
     this.d.root.querySelector(".toast")?.remove();
     const e = h("div", { class: `toast ${low || this.s.group || this.s.battle ? "low" : ""}`, role: "status" }, icon(pic, pic.startsWith("m_") ? 2 : pic.startsWith("g_") ? 1.3 : 1.5), h("span", { text }));
+    if (e.classList.contains("low")) { const f = this.el.fever.getBoundingClientRect(), b = this.d.root.getBoundingClientRect(); e.style.top = `${f.bottom - b.top + 7}px`; } // 튀김 막대를 가리지 않게 목록 맨 위에 띄운다
     this.d.root.append(e);
     clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => e.remove(), 2800);
   }

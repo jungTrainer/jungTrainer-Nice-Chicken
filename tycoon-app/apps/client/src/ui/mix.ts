@@ -28,7 +28,7 @@ export function showMix(dialogs: Dialogs, s: GameState, on: MixHooks) {
     bowl.push(id); on.sound.tip(); draw(); start();
   };
   const draw = () => {
-    const at = grid.scrollLeft; grid.classList.toggle("wide", E.openIngredients(s).length > 8);
+    const at = grid.scrollLeft; const many = E.openIngredients(s).length; grid.classList.toggle("wide", many > 8); grid.classList.toggle("few", many <= 4);
     slots.replaceChildren(...bowl.map((id) => h("button", { class: "slot", label: `${ingName(id)} 빼기`, onclick: () => add(id) }, icon(`n_${id}`, 2.4))));
     grid.replaceChildren(...E.openIngredients(s).map((x) => {
       const n = s.pantry[x.id], b = h("button", { class: `ing ${bowl.includes(x.id) ? "in" : ""} ${n ? "" : "none"}`, label: `${x.name} ${n}개`, "aria-pressed": String(bowl.includes(x.id)) }, icon(`n_${x.id}`, 2), h("span", { text: x.name }), h("b", { text: String(n) }));

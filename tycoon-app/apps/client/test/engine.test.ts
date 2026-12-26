@@ -46,9 +46,11 @@ describe("튀김 타이밍", () => {
   });
   it("목록을 계속 눌러 불을 줄이면 익지도 않으므로 이득이 없다", () => {
     const s = fresh(); s.taps = 9; s.actAt = T0; quiet(s); cook(s, 0, 0.9); s.combo = 5; s.comboAt = T0;
-    for (let t = 50; t < 9_000; t += 50) { if (t % 3_000 === 0 || t === 50) E.simmer(s, T0 + t); E.tick(s, 50, T0 + t); }
-    expect(s.vats[0]!.p).toBeLessThan(0.93); expect(s.combo).toBe(5); E.tap(s, T0 + 9_000); E.tick(s, 100, T0 + 9_100); expect(s.vats[0]!.p).toBeGreaterThan(0.93);
+    for (let t = 50; t < 9_000; t += 50) { if (t % 2_000 === 0 || t === 50) E.simmer(s, T0 + t); E.tick(s, 50, T0 + t); }
+    expect(s.vats[0]!.p).toBeLessThan(0.95); expect(s.combo).toBe(5); E.tap(s, T0 + 9_000); const p = s.vats[0]!.p; E.tick(s, 100, T0 + 9_100); expect(s.vats[0]!.p).toBeGreaterThan(p);
+    s.feverUntil = T0 + 20_000; E.simmer(s, T0 + 9_100); const q = s.vats[0]!.p; E.tick(s, 100, T0 + 9_200); expect(s.vats[0]!.p).toBeGreaterThan(q); // 피버를 헛되이 흘려보내지 않는다
   });
+  it("목록만 보고 있어도 새 닭은 들어와 거의 익을 때까지 익는다", () => { const s = fresh(); for (let t = 50; t < 8_000; t += 50) { if (t % 2_000 === 0) E.simmer(s, T0 + t); E.tick(s, 50, T0 + t); if (t === 2_000) E.simmer(s, T0 + t); } expect(s.vats[0]!.p).toBeGreaterThanOrEqual(FRY.ripe); s.taps = 9; s.vats[0]!.p = 0.2; s.actAt = T0 + 8_000; for (let t = 8_000; t < 16_000; t += 50) { if (t % 2_000 === 0) E.simmer(s, T0 + t); E.tick(s, 50, T0 + t); } expect(s.vats[0]!.p).toBe(FRY.ripe); });
   it("가장 오래 익는 메뉴도 손을 쉬는 것으로 치기 전에 탄다", () => { expect(Math.max(...Object.values(COOK)) * FRY.burn).toBeLessThan(FRY.idleMs); expect(FRY.helpMs).toBeGreaterThan(FRY.idleMs); 
   });
   it("덜 익은 것은 건지지 않고 그대로 둔다", () => {

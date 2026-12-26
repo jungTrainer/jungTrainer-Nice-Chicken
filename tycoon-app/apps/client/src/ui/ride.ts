@@ -13,7 +13,7 @@ const laneX = (l: number) => LEFT + LANE * l + LANE / 2;
 
 export interface RideDone { coins: number; stars: number; got: IngId[]; quit: boolean }
 /** 달리기를 시작한다. 끝나면 done을 한 번 부르고 화면을 치운다. */
-export function openRide(root: HTMLElement, atlas: HTMLImageElement, region: number, o: { sound: Sound; paid: boolean; first: boolean; seed: number; /** 창이 떠 있거나 앱을 내린 동안 */ hold: () => boolean; done: (r: RideDone) => void }): { close(): void; ride: Ride } {
+export function openRide(root: HTMLElement, atlas: HTMLImageElement, region: number, o: { sound: Sound; paid: boolean; first: boolean; seed: number; /** 창이 떠 있거나 앱을 내린 동안 */ hold: () => boolean; done: (r: RideDone) => void }): { close(): void; /** 앱을 내렸다. 돌아오면 다시 세고 출발한다. */ pause(): void; ride: Ride } {
   const r = newRide(region, o.seed), road = ROADS[region]!, look = LOOK[region]!, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const canvas = h("canvas", { "aria-hidden": "true" }), bar = h("i"), warm = h("span", { class: "warm" }), coins = h("b", { class: "jua" }), msg = h("div", { class: "ride-msg jua", role: "status" }), floats = h("div", { class: "floats" });
   const quit = h("button", { class: "btn", text: "그만" });
@@ -80,7 +80,7 @@ export function openRide(root: HTMLElement, atlas: HTMLImageElement, region: num
       else if (e.type === "slide") { o.sound.swish(); tilt = 12; pop("미끌!", e.lane, "big"); }
       else if (e.type === "fly") { o.sound.tip(); pop("붕 떴어요!", e.lane, "big"); }
       else if (e.type === "bonus") { o.sound.coin(r.coins); pop("꽃잎 동전 +3", e.lane, "big"); }
-      else if (e.type === "hit") { o.sound.wrong(); navigator.vibrate?.(90); pop(r.warm ? "앗, 뜨거운 김이 샜어요!" : "치킨이 다 식었어요…", 1); if (!calm) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); } }
+      else if (e.type === "hit") { o.sound.wrong(); navigator.vibrate?.(90); pop(r.warm ? "쿵! 동전을 흘렸어요" : "치킨이 다 식었어요…", 1); if (!calm) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); } }
       else { over = t; o.sound.big(); setText(msg, "도착!"); msg.hidden = false; }
     }
     const to = laneX(r.lane); x += (to - x) * Math.min(1, dt / 55); tilt *= 0.86;
@@ -90,5 +90,5 @@ export function openRide(root: HTMLElement, atlas: HTMLImageElement, region: num
     if (over && t - over > 900) finish(rideStars(r));
   };
   requestAnimationFrame(frame);
-  return { close: () => finish(0, true), ride: r };
+  return { close: () => finish(0, true), pause: () => { held = true; at = null; }, ride: r };
 }

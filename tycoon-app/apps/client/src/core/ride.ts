@@ -33,7 +33,7 @@ function row(r: Ride, y: number, p: number): void {
     // 급한 것은 멀리서 빨리 와서 제 줄과 함께 닿는다.
     r.things.push({ kind: "block", lane, y: special && trick === "fast" ? y * R.fast : y, look, ...(special ? { trick: true } : {}) });
     // 장애물 앞에 놓인 동전: 먹고 바로 비켜야 한다.
-    if (!(special && (trick === "fly" || trick === "double")) && rnd(r) < 0.4) for (const back of [46, 34, 22]) if (!r.things.some((x) => x.lane === lane && Math.abs(x.y - (y - back)) < 11)) r.things.push({ kind: "coin", lane, y: y - back, look: 0 });
+    if (!(special && (trick === "fly" || trick === "double")) && rnd(r) < 0.4) for (const back of [52, 40, 28]) if (!r.things.some((x) => x.lane === lane && Math.abs(x.y - (y - back)) < 11)) r.things.push({ kind: "coin", lane, y: y - back, look: 0 });
   }
   if (r.rows % 6 === 0) { const pool = INGREDIENTS.filter((x) => x.region === r.region || (x.region === 0 && rnd(r) < 0.4)); r.things.push({ kind: "ing", lane: r.free, y, look: 0, id: pool[Math.floor(rnd(r) * pool.length)]!.id }); }
   else if (rnd(r) < 0.5) for (let k = 0; k < 2; k++) r.things.push({ kind: "coin", lane: r.free, y: y + k * 13 - 6, look: 0 });
@@ -70,7 +70,7 @@ export function rideStep(r: Ride, dt: number): RideEvent[] {
       if (r.t < r.hurtUntil) continue;
       x.gone = true;
       if (x.trick && trick === "slide") { const dir = r.lane === 0 ? 1 : r.lane === 2 ? -1 : rnd(r) < 0.5 ? -1 : 1; r.lane += dir; ev.push({ type: "slide", lane: r.lane }); continue; }
-      r.hurtUntil = r.t + R.hurtMs; r.warm = Math.max(0, r.warm - 1); ev.push({ type: "hit", lane: x.lane });
+      r.hurtUntil = r.t + R.hurtMs; r.warm = Math.max(0, r.warm - 1); r.coins = Math.max(0, r.coins - R.spill); ev.push({ type: "hit", lane: x.lane });
     }
     r.things = r.things.filter((x) => x.y > -40);
     lay(r);
